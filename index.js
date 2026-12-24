@@ -3,13 +3,16 @@
  *
  * Watches the native llm-pi-ai configuration for hand-declared providers
  * (`api + baseURL + models`), reads those providers' own model listings, and
- * fills only absent reasoning levels, input types, context window, and display
- * names through DSH's config editor. No route, model list, credential, or UI is
- * owned by this plugin. maxTokens is deliberately never filled: DSH sends a
- * configured maxTokens as the request's actual default output limit.
+ * fills absent reasoning levels, input types, context window, and display names
+ * through DSH's config editor. Depending on its native plugin configuration it
+ * can also add upstream models (default) or mirror the listing. No route,
+ * credential, or custom UI is owned by this plugin. maxTokens is deliberately
+ * never filled: DSH sends a configured maxTokens as the request's actual
+ * default output limit.
  */
 
 import { createHash } from 'node:crypto'
+import Schema from '@deepseek-ai/schemastery'
 import {
   MAX_CATALOG_BYTES,
   buildDiscoveryHeaders,
@@ -17,14 +20,26 @@ import {
   hasMissingCapabilities,
   isDiscoverableProvider,
   listingUrl,
-  mergeCapabilities,
   normalizeApiKey,
   parseCatalog,
+  syncCapabilities,
 } from './lib/capabilities.js'
 
 export const name = 'dsh-provider-capabilities'
 export const inject = ['configEditor', 'credentials']
 
+/** Native DSH plugin configuration (edit through the profile's plugin config). */
+export const Config = Schema.object({
+  strategy: Schema.union([
+    Schema.const('fill'),
+    Schema.const('add'),
+    Schema.const('mirror'),
+  ]).default('add'),
+  intervalMinutes: Schema.natural().min(5).max(30).default(30),
+})
+
+const STRATEGIES = new Set(['fill', 'add', 'mirror'])
+const DEFAULT_OPTIONS = Object.freeze({ strategy: 'add', intervalMinutes: 30 })
 const POLL_MS = 2_000
 const FIRST_LOOK_MS = 1_200
 const CATALOG_TTL_MS = 5 * 60_000
@@ -34,6 +49,17 @@ const FETCH_TIMEOUT_MS = 15_000
 /** An error whose message is written by us and safe to log (never raw fetch/credential errors). */
 class DiscoveryError extends Error {}
 class NoChange extends Error {}
+
+function normalizeOptions(config) {
+  const strategy = typeof config?.strategy === 'string' && STRATEGIES.has(config.strategy)
+    ? config.strategy
+    : DEFAULT_OPTIONS.strategy
+  const minutes = config?.intervalMinutes
+  const intervalMinutes = Number.isInteger(minutes) && minutes >= 5 && minutes <= 30
+    ? minutes
+    : DEFAULT_OPTIONS.intervalMinutes
+  return { strategy, intervalMinutes }
+}
 
 function safeFailure(error) {
   if (error instanceof DiscoveryError) return error.message
@@ -202,17 +228,26 @@ function findPiAiEntry(editor) {
 }
 
 /**
- * One pass: inspect current native config; only network-fetch providers with a
- * still-missing fillable field. A successful catalog is cached by configuration
- * fingerprint. Once the catalog has been consulted and cannot fill anything
- * further for that fingerprint, it is marked settled (no timer-driven refetch
- * and no repeated credential use). A config change makes a new fingerprint.
+ * One pass over the current native config.
+ *
+ * fill keeps v0.1's on-demand behavior: only fetch while fields are missing,
+ * and settle a fingerprint once the catalog has nothing more to fill.
+ *
+ * add and mirror deliberately refresh the upstream catalog every
+ * intervalMinutes (after an immediate first look), because a still-unchanged
+ * config may gain or lose upstream models. A catalog is cached under the
+ * configuration fingerprint; after our own edit we re-key that entry so the
+ * edit does not trigger a second immediate fetch. Failed or empty catalogs are
+ * never used to remove models.
  */
-async function reconcile(ctx, editor, cache, failedKeys, reporter, signal) {
+async function reconcile(ctx, editor, cache, failedKeys, reporter, signal, optionsInput) {
   const entry = findPiAiEntry(editor)
   const config = entry?.options?.config
   const providers = config?.providers
   if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return
+  const options = normalizeOptions(optionsInput)
+  const periodic = options.strategy !== 'fill'
+  const refreshMs = periodic ? options.intervalMinutes * 60_000 : CATALOG_TTL_MS
 
   const activeKeys = new Set()
   const pending = []
@@ -223,7 +258,8 @@ async function reconcile(ctx, editor, cache, failedKeys, reporter, signal) {
       const fingerprint = discoveryFingerprint(providerId, profile)
       const key = cacheKey(fingerprint)
       activeKeys.add(key)
-      if (!hasMissingCapabilities(profile)) {
+      const needsMetadata = hasMissingCapabilities(profile)
+      if (!periodic && !needsMetadata) {
         // Keep the catalog for this still-configured fingerprint so a later
         // native re-pull that clears fields can be refilled without networking.
         const known = cache.get(key)
@@ -236,7 +272,8 @@ async function reconcile(ctx, editor, cache, failedKeys, reporter, signal) {
         try {
           const catalog = await fetchCatalog(ctx, profile, signal)
           if (signal.aborted) return
-          cached = { catalog, expiresAt: Date.now() + CATALOG_TTL_MS }
+          if (periodic && catalog.size === 0) throw new DiscoveryError('模型目录为空')
+          cached = { catalog, expiresAt: Date.now() + refreshMs }
           cache.set(key, cached)
           failedKeys.delete(key)
         } catch (error) {
@@ -251,13 +288,14 @@ async function reconcile(ctx, editor, cache, failedKeys, reporter, signal) {
         }
       }
       if (!cached.catalog) continue
-      const preview = mergeCapabilities(profile, cached.catalog)
+      const preview = syncCapabilities(profile, cached.catalog, options.strategy)
       if (!preview.changed) {
-        // Already consulted for this exact profile: no periodic credentials or network.
-        cached.expiresAt = Number.POSITIVE_INFINITY
+        // fill: nothing further to do for this fingerprint. add/mirror: keep
+        // the normal refresh deadline so new upstream models are noticed.
+        if (!periodic) cached.expiresAt = Number.POSITIVE_INFINITY
         continue
       }
-      pending.push({ providerId, fingerprint, catalog: cached.catalog })
+      pending.push({ providerId, fingerprint, key, catalog: cached.catalog })
     } catch (error) {
       reporter.warn(`[provider-capabilities] ${providerId}: 跳过本轮（${safeFailure(error)}）。`)
     }
@@ -276,14 +314,21 @@ async function reconcile(ctx, editor, cache, failedKeys, reporter, signal) {
       const applied = []
       for (const item of pending) {
         const live = current.providers[item.providerId]
-        if (!isDiscoverableProvider(live) || !hasMissingCapabilities(live)) continue
+        if (!isDiscoverableProvider(live)) continue
         // Do not apply an old listing to a provider whose settings changed while it was fetched.
         if (discoveryFingerprint(item.providerId, live) !== item.fingerprint) continue
-        const merged = mergeCapabilities(live, item.catalog)
+        const merged = syncCapabilities(live, item.catalog, options.strategy)
         if (!merged.changed) continue
         if (!next) next = structuredClone(current)
         next.providers[item.providerId] = merged.profile
-        applied.push(`${item.providerId}(${merged.filled.length} 个模型)`)
+        applied.push({
+          providerId: item.providerId,
+          key: item.key,
+          profile: merged.profile,
+          filled: merged.filled.length,
+          added: merged.added.length,
+          removed: merged.removed.length,
+        })
       }
       if (!next) throw new NoChange()
       completed = applied
@@ -294,8 +339,23 @@ async function reconcile(ctx, editor, cache, failedKeys, reporter, signal) {
     reporter.warn(`[provider-capabilities] 配置写入被拒绝或本次未生效（${safeFailure(error)}），稍后重试。`)
     return
   }
+  // Our own model-list edit changes the fingerprint. Keep the same catalog and
+  // refresh deadline under the new fingerprint; otherwise the next 2s tick
+  // would see a cache miss and immediately fetch again.
+  for (const item of completed) {
+    const known = cache.get(item.key)
+    if (!known?.catalog) continue
+    const nextKey = cacheKey(discoveryFingerprint(item.providerId, item.profile))
+    if (nextKey !== item.key) {
+      cache.set(nextKey, known)
+      cache.delete(item.key)
+      failedKeys.delete(item.key)
+      failedKeys.delete(nextKey)
+    }
+  }
   if (completed.length > 0 && !signal.aborted) {
-    reporter.info(`[provider-capabilities] 已自动补全模型能力：${completed.join('、')}；用户已有设置未改动。`)
+    const summary = completed.map(item => `${item.providerId}（新增 ${item.added}、移除 ${item.removed}、补全 ${item.filled} 个模型）`).join('、')
+    reporter.info(`[provider-capabilities] 已同步模型目录（${options.strategy}）：${summary}；用户已有设置未被覆盖。`)
   }
 }
 
@@ -320,7 +380,8 @@ function runOutsideHmrContext(ctx, callback) {
   return callback()
 }
 
-export function apply(ctx) {
+export function apply(ctx, configInput) {
+  const options = normalizeOptions(configInput)
   const reporter = createReporter(ctx)
   const cache = new Map()
   const failedKeys = new Set()
@@ -334,7 +395,7 @@ export function apply(ctx) {
     try {
       const editor = ctx.get?.('configEditor') ?? ctx.configEditor
       if (editor && typeof editor.entries === 'function' && typeof editor.edit === 'function') {
-        await reconcile(ctx, editor, cache, failedKeys, reporter, lifecycle.signal)
+        await reconcile(ctx, editor, cache, failedKeys, reporter, lifecycle.signal, options)
       }
     } catch (error) {
       if (!stopped) reporter.warn(`[provider-capabilities] 本轮检查失败（${safeFailure(error)}）`)
@@ -354,7 +415,10 @@ export function apply(ctx) {
     }
     const first = setTimeout(scheduleTick, FIRST_LOOK_MS)
     const interval = setInterval(scheduleTick, POLL_MS)
-    reporter.info('[provider-capabilities] 已启动：观察 DSH 原生自定义供应商，仅在仍有字段缺失时读取上游目录。')
+    const cadence = options.strategy === 'fill'
+      ? '仅在仍有字段缺失时读取上游目录'
+      : `每 ${options.intervalMinutes} 分钟刷新上游目录`
+    reporter.info(`[provider-capabilities] 已启动：策略 ${options.strategy}，${cadence}。`)
     return () => {
       stopped = true
       lifecycle.abort()
@@ -364,5 +428,5 @@ export function apply(ctx) {
   })
 }
 
-// Internal seams for the offline tests. DSH only consumes `name`, `inject` and `apply`.
-export const __test = Object.freeze({ reconcile, readResponseText, resolveApiKey, runOutsideHmrContext, safeFailure })
+// Internal seams for the offline tests. DSH only consumes `name`, `inject`, `Config` and `apply`.
+export const __test = Object.freeze({ reconcile, readResponseText, resolveApiKey, runOutsideHmrContext, safeFailure, normalizeOptions })

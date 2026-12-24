@@ -351,18 +351,28 @@ test('重复模型 id：能力取并集，不被随后较稀疏的同 id 行收�
   })
 })
 
-test('目录形状：也接受 { models: { id: {...} } } 映射，空条目仍保留 id', () => {
+test('目录形状：也接受 { models: { id: {...} } } 映射；标量/null/数组异常条目不当成模型', () => {
   const catalog = core.parseCatalog({
     models: {
       'vendor/one': { display_name: 'Vendor One', context_window: 32_000 },
       'vendor/two': null,
       'vendor/alias': { id: 'wrong-id', context_window: 8_192 },
+      error: 'upstream quota exceeded',
+      'bad/list': ['vendor/fake'],
+      'bad/number': 42,
     },
   })
-  assert.deepEqual([...catalog.keys()], ['vendor/one', 'vendor/two', 'vendor/alias'])
+  assert.deepEqual([...catalog.keys()], ['vendor/one', 'vendor/alias'])
   assert.deepEqual(catalog.get('vendor/one'), { id: 'vendor/one', name: 'Vendor One', contextWindow: 32_000 })
-  assert.deepEqual(catalog.get('vendor/two'), { id: 'vendor/two' })
   assert.deepEqual(catalog.get('vendor/alias'), { id: 'vendor/alias', contextWindow: 8_192 })
+  const scalarError = core.parseCatalog({ models: { error: 'upstream quota exceeded' } })
+  assert.equal(scalarError.size, 0)
+  const before = profile({ models: [{ id: 'vendor/m1' }, { id: 'vendor/manual', name: 'Mine' }] })
+  const untouched = core.syncCapabilities(before, scalarError, 'mirror')
+  assert.equal(untouched.changed, false)
+  assert.equal(untouched.profile, before)
+  assert.deepEqual(untouched.removed, [])
+  assert.equal(core.syncCapabilities(before, scalarError, 'add').changed, false)
 })
 
 test('hasMissingCapabilities：已填满（含显式 false）即不再触发联网，缺任一可补字段才需要', () => {
@@ -417,4 +427,122 @@ test('缓存指纹涵盖协议、地址、密钥引用名、headers 与模型 id
   assert.notEqual(core.discoveryFingerprint('p', base), core.discoveryFingerprint('q', base))
   assert.notEqual(core.discoveryFingerprint('p', base), core.discoveryFingerprint('p', { ...base, headers: { 'x-a': 'changed' } }))
   assert.notEqual(core.discoveryFingerprint('p', base), core.discoveryFingerprint('p', { ...base, models: [{ id: 'other' }] }))
+})
+
+function payloadRows() {
+  return [
+    {
+      id: 'vendor/m1',
+      display_name: 'Upstream One',
+      context_window: 128_000,
+      max_output_tokens: 8_192,
+      reasoning: true,
+      reasoning_levels: ['none', 'low', 'high'],
+      modalities: { input: ['text', 'image'] },
+    },
+    { id: 'vendor/m2', display_name: 'M Two', context_window: 64_000, input_modalities: ['text'], max_output_tokens: 4_096 },
+    { id: 'vendor/m3', reasoning: true, reasoning_levels: ['none', 'low', 'high'], max_output_tokens: 1_024 },
+  ]
+}
+
+test('模型列表策略 fill：只补已有模型的缺失字段，不新增、不删除', () => {
+  const original = profile({
+    models: [
+      { id: 'vendor/m1', name: 'My Name', reasoningEfforts: false, maxTokens: 1234 },
+      { id: 'vendor/manual', name: 'Mine', input: ['image'] },
+    ],
+  })
+  const before = JSON.stringify(original)
+  const catalog = core.parseCatalog(payloadRows())
+  const result = core.syncCapabilities(original, catalog, 'fill')
+  assert.equal(result.changed, true)
+  assert.deepEqual(result.added, [])
+  assert.deepEqual(result.removed, [])
+  assert.deepEqual(result.filled, ['vendor/m1'])
+  assert.equal(result.profile.models.length, 2)
+  assert.deepEqual(result.profile.models[0], {
+    id: 'vendor/m1',
+    name: 'My Name',
+    contextWindow: 128_000,
+    maxTokens: 1234,
+    input: ['text', 'image'],
+    reasoningEfforts: false,
+  })
+  assert.deepEqual(result.profile.models[1], original.models[1])
+  assert.equal(JSON.stringify(original), before, 'input profile is never mutated')
+})
+
+test('模型列表策略 add：追加目录里的新 id，保留手动模型与已有值，新模型不写 maxTokens', () => {
+  const original = profile({
+    models: [
+      { id: 'vendor/m1', name: 'My Name', reasoningEfforts: false, maxTokens: 1234 },
+      { id: 'vendor/manual', name: 'Mine', input: ['image'] },
+    ],
+  })
+  const before = JSON.stringify(original)
+  const catalog = core.parseCatalog(payloadRows())
+  const result = core.syncCapabilities(original, catalog, 'add')
+  assert.equal(result.changed, true)
+  assert.deepEqual(result.added, ['vendor/m2', 'vendor/m3'])
+  assert.deepEqual(result.removed, [])
+  assert.deepEqual(result.filled, ['vendor/m1'])
+  assert.deepEqual(result.profile.models.map(model => model.id), ['vendor/m1', 'vendor/manual', 'vendor/m2', 'vendor/m3'])
+  assert.equal(result.profile.models[0].name, 'My Name')
+  assert.equal(result.profile.models[0].reasoningEfforts, false)
+  assert.equal(result.profile.models[0].maxTokens, 1234)
+  assert.deepEqual(result.profile.models[1], original.models[1])
+  assert.deepEqual(result.profile.models[2], {
+    id: 'vendor/m2',
+    name: 'M Two',
+    contextWindow: 64_000,
+    input: ['text'],
+  })
+  assert.deepEqual(result.profile.models[3], {
+    id: 'vendor/m3',
+    reasoningEfforts: { low: 'low', high: 'high' },
+  })
+  assert.equal('maxTokens' in result.profile.models[2], false)
+  assert.equal('maxTokens' in result.profile.models[3], false)
+  assert.equal(JSON.stringify(original), before)
+  const again = core.syncCapabilities(result.profile, catalog, 'add')
+  assert.equal(again.changed, false)
+  assert.equal(again.profile, result.profile)
+})
+
+test('模型列表策略 mirror：非空目录完整镜像（含手填项）；空目录绝不删除；未知策略回退 fill', () => {
+  const original = profile({
+    models: [
+      { id: 'vendor/m1', name: 'My Name', reasoningEfforts: false, maxTokens: 1234 },
+      { id: 'vendor/manual', name: 'Mine', input: ['image'] },
+    ],
+  })
+  const catalog = core.parseCatalog(payloadRows())
+  const result = core.syncCapabilities(original, catalog, 'mirror')
+  assert.equal(result.changed, true)
+  assert.deepEqual(result.added, ['vendor/m2', 'vendor/m3'])
+  assert.deepEqual(result.removed, ['vendor/manual'])
+  assert.deepEqual(result.profile.models.map(model => model.id), ['vendor/m1', 'vendor/m2', 'vendor/m3'])
+  assert.equal(result.profile.models[0].name, 'My Name')
+  assert.equal(result.profile.models[0].reasoningEfforts, false)
+  assert.equal(result.profile.models[0].maxTokens, 1234)
+
+  const empty = core.syncCapabilities(original, new Map(), 'mirror')
+  assert.equal(empty.changed, false)
+  assert.equal(empty.profile, original)
+  assert.deepEqual(empty.removed, [])
+
+  // A successful non-empty listing that only contains m2 removes both m1 and the manual row; that is the opt-in mirror contract.
+  const onlyM2 = core.parseCatalog([payloadRows()[1]])
+  const narrowed = core.syncCapabilities(original, onlyM2, 'mirror')
+  assert.deepEqual(narrowed.removed, ['vendor/m1', 'vendor/manual'])
+  assert.deepEqual(narrowed.profile.models, [{
+    id: 'vendor/m2',
+    name: 'M Two',
+    contextWindow: 64_000,
+    input: ['text'],
+  }])
+  const unknown = core.syncCapabilities(original, catalog, 'unknown')
+  assert.equal(unknown.changed, true, 'unknown strategies fall back to fill')
+  assert.deepEqual(unknown.added, [])
+  assert.deepEqual(unknown.removed, [])
 })

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-import { apply, __test } from '../index.js'
+import { Config, apply, __test } from '../index.js'
 
 const originalFetch = globalThis.fetch
 const encoder = new TextEncoder()
+const FILL = Object.freeze({ strategy: 'fill', intervalMinutes: 30 })
 
 const payload = {
   object: 'list',
@@ -107,8 +108,8 @@ function harness(t, options = {}) {
   return h
 }
 
-async function runReconcile(h, signal = new AbortController().signal, cache = new Map(), failedKeys = new Set()) {
-  await __test.reconcile(h.ctx, h.editor, cache, failedKeys, h.ctx.logger, signal)
+async function runReconcile(h, signal = new AbortController().signal, cache = new Map(), failedKeys = new Set(), options = FILL) {
+  await __test.reconcile(h.ctx, h.editor, cache, failedKeys, h.ctx.logger, signal, options)
   return { cache, failedKeys }
 }
 
@@ -124,7 +125,7 @@ test('写回：补齐缺失能力、不写 maxTokens、凭据只进请求头；H
   }
   const controller = new AbortController()
   await h.storage.run(true, () => __test.runOutsideHmrContext(h.ctx, () => __test.reconcile(
-    h.ctx, h.editor, new Map(), new Set(), h.ctx.logger, controller.signal,
+    h.ctx, h.editor, new Map(), new Set(), h.ctx.logger, controller.signal, FILL,
   )))
   assert.equal(h.editCalls, 1)
   assert.deepEqual(h.editStores, [undefined], 'configEditor.edit must not run inside inherited HMR ALS context')
@@ -262,7 +263,7 @@ test('生命周期：fetch 在途或等待 edit 锁时被停止，都不再写�
   const controller = new AbortController()
   const cache = new Map()
   const failedKeys = new Set()
-  const pending = __test.reconcile(h.ctx, h.editor, cache, failedKeys, h.ctx.logger, controller.signal)
+  const pending = __test.reconcile(h.ctx, h.editor, cache, failedKeys, h.ctx.logger, controller.signal, FILL)
   await started
   controller.abort()
   releaseFetch()
@@ -281,7 +282,7 @@ test('生命周期：fetch 在途或等待 edit 锁时被停止，都不再写�
     }),
   })
   const controller2 = new AbortController()
-  const pending2 = __test.reconcile(h2.ctx, h2.editor, new Map(), new Set(), h2.ctx.logger, controller2.signal)
+  const pending2 = __test.reconcile(h2.ctx, h2.editor, new Map(), new Set(), h2.ctx.logger, controller2.signal, FILL)
   await waiting
   controller2.abort()
   releaseEdit()
@@ -291,7 +292,7 @@ test('生命周期：fetch 在途或等待 edit 锁时被停止，都不再写�
   assert.deepEqual(h2.info, [])
 })
 
-test('真实定时器 + 继承的 HMR AsyncLocalStorage：apply 仍能完成写入，dispose 后停止', async t => {
+test('真实定时器 + 继承的 HMR AsyncLocalStorage：默认 add 策略仍能完成写入，dispose 后停止', async t => {
   const h = harness(t)
   h.storage.run(true, () => { apply(h.ctx) })
   // Wait for a condition rather than assuming 350ms of CI slack after the 1200ms first look.
@@ -300,8 +301,151 @@ test('真实定时器 + 继承的 HMR AsyncLocalStorage：apply 仍能完成写�
   assert.equal(h.editCalls, 1)
   assert.deepEqual(h.editStores, [undefined])
   assert.deepEqual(h.state.providers.vendor.models[0].reasoningEfforts, { low: 'low', high: 'high' })
+  assert.deepEqual(h.state.providers.vendor.models.map(model => model.id), ['vendor/m1', 'vendor/m2'], 'default config is add')
+  assert.ok(h.info.join('\n').includes('策略 add，每 30 分钟刷新上游目录'))
   h.dispose()
   await new Promise(resolve => setTimeout(resolve, 2_300))
   assert.equal(h.fetchCalls, 1)
   assert.equal(h.editCalls, 1)
+})
+
+test('原生 Config schema：默认 add/30，周期只接受 5–30 的整数，策略只接受 fill/add/mirror', () => {
+  assert.deepEqual(Config({}), { strategy: 'add', intervalMinutes: 30 })
+  for (const strategy of ['fill', 'add', 'mirror']) assert.deepEqual(Config({ strategy }), { strategy, intervalMinutes: 30 })
+  for (const intervalMinutes of [5, 6, 29, 30]) assert.deepEqual(Config({ intervalMinutes }), { strategy: 'add', intervalMinutes })
+  for (const intervalMinutes of [4, 31, 0, -5, 5.5, '10', Number.NaN]) {
+    assert.throws(() => Config({ intervalMinutes }), `intervalMinutes=${String(intervalMinutes)} must be rejected`)
+  }
+  assert.throws(() => Config({ strategy: 'sync' }))
+  assert.deepEqual(__test.normalizeOptions(undefined), { strategy: 'add', intervalMinutes: 30 })
+  assert.deepEqual(__test.normalizeOptions({ strategy: 'bogus', intervalMinutes: 4 }), { strategy: 'add', intervalMinutes: 30 })
+  assert.deepEqual(__test.normalizeOptions({ strategy: 'mirror', intervalMinutes: 5 }), { strategy: 'mirror', intervalMinutes: 5 })
+})
+
+test('add 周期：首查自动追加新模型并补全；自身写入不触发重复 fetch；到期按 intervalMinutes 重新发现', async t => {
+  let network = 0
+  const h = harness(t, {
+    fetch: async () => {
+      network += 1
+      return jsonResponse(payload)
+    },
+  })
+  const realNow = Date.now()
+  let now = realNow
+  Date.now = () => now
+  const options = Object.freeze({ strategy: 'add', intervalMinutes: 5 })
+  const cache = new Map()
+  const failedKeys = new Set()
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 1)
+  assert.equal(h.editCalls, 1)
+  assert.deepEqual(h.state.providers.vendor.models, [
+    {
+      id: 'vendor/m1',
+      name: 'M One',
+      contextWindow: 128_000,
+      input: ['text', 'image'],
+      reasoningEfforts: { low: 'low', high: 'high' },
+    },
+    { id: 'vendor/m2', name: 'M Two', contextWindow: 64_000, input: ['text'] },
+  ])
+  assert.equal(h.state.providers.vendor.models.some(model => 'maxTokens' in model), false)
+  assert.match(h.info.join('\n'), /add.*新增 1、移除 0、补全 1 个模型/)
+  assert.equal(cache.size, 1, 'old fingerprint entry was re-keyed, not duplicated')
+  assert.equal([...cache.values()][0].expiresAt, now + 5 * 60_000)
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 1, 'our own edit must not cause a second immediate fetch')
+  assert.equal(h.editCalls, 1)
+  now += 5 * 60_000 - 1
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 1, 'still inside the configured interval')
+  now += 1
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 2, 'rechecks exactly when the configured period elapses')
+  assert.equal(h.editCalls, 1, 'unchanged catalog is idempotent')
+  // A different configured period (6 minutes) is applied to the refreshed entry.
+  now += 6 * 60_000
+  await runReconcile(h, undefined, cache, failedKeys, { strategy: 'add', intervalMinutes: 6 })
+  assert.equal(network, 3)
+  assert.equal([...cache.values()][0].expiresAt, now + 6 * 60_000)
+})
+
+test('mirror：仅成功且非空目录才自动增删（显式包括手填项）；空/错误目录保留原列表，恢复后可按新目录收敛', async t => {
+  let network = 0
+  let response = () => jsonResponse(payload)
+  const h = harness(t, {
+    provider: provider({
+      models: [
+        { id: 'vendor/m1', name: '我的手填名称', reasoningEfforts: false, maxTokens: 1234 },
+        { id: 'vendor/manual', name: 'Mine' },
+      ],
+    }),
+    fetch: async () => {
+      network += 1
+      return response()
+    },
+  })
+  const realNow = Date.now()
+  let now = realNow
+  Date.now = () => now
+  const options = Object.freeze({ strategy: 'mirror', intervalMinutes: 5 })
+  const cache = new Map()
+  const failedKeys = new Set()
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 1)
+  assert.equal(h.editCalls, 1)
+  assert.deepEqual(h.state.providers.vendor.models.map(model => model.id), ['vendor/m1', 'vendor/m2'])
+  assert.equal(h.state.providers.vendor.models[0].name, '我的手填名称')
+  assert.equal(h.state.providers.vendor.models[0].reasoningEfforts, false)
+  assert.equal(h.state.providers.vendor.models[0].maxTokens, 1234)
+  assert.match(h.info.join('\n'), /mirror.*新增 1、移除 1、补全 1 个模型/)
+
+  // Due refresh returns a well-formed but empty model list: no deletion, warning, retry after 30s.
+  response = () => jsonResponse({ object: 'list', data: [] })
+  now += 5 * 60_000
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 2)
+  assert.equal(h.editCalls, 1)
+  assert.deepEqual(h.state.providers.vendor.models.map(model => model.id), ['vendor/m1', 'vendor/m2'])
+  assert.ok(h.warn.join('\n').includes('模型目录为空'))
+  // HTTP failure also preserves the list and is cooled down; no deletion based on stale/errored data.
+  response = () => jsonResponse({ error: 'unavailable' }, 503)
+  now += 29_999
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 2, 'failure backoff is still active')
+  now += 1
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 3)
+  assert.equal(h.editCalls, 1)
+  assert.deepEqual(h.state.providers.vendor.models.map(model => model.id), ['vendor/m1', 'vendor/m2'])
+  // After recovery, a successful non-empty catalog containing only m2 removes m1 too: this is the explicit mirror contract.
+  response = () => jsonResponse({ object: 'list', data: [payload.data[1]] })
+  now += 30_000
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 4)
+  assert.equal(h.editCalls, 2)
+  assert.deepEqual(h.state.providers.vendor.models, [{ id: 'vendor/m2', name: 'M Two', contextWindow: 64_000, input: ['text'] }])
+  assert.match(h.info.join('\n'), /mirror.*新增 0、移除 1、补全 0 个模型/)
+
+  // Malformed HTTP 200 object-shaped error: not a model catalog. Must never delete or add a pseudo-model.
+  response = () => jsonResponse({ models: { error: 'upstream quota exceeded' } })
+  now += 5 * 60_000
+  await runReconcile(h, undefined, cache, failedKeys, options)
+  assert.equal(network, 5)
+  assert.equal(h.editCalls, 2, 'mirror must not edit on a scalar error map')
+  assert.deepEqual(h.state.providers.vendor.models, [{ id: 'vendor/m2', name: 'M Two', contextWindow: 64_000, input: ['text'] }])
+
+  let addNetwork = 0
+  const addHarness = harness(t, {
+    provider: provider({ models: [{ id: 'vendor/m1', name: 'Keep Me' }] }),
+    fetch: async () => {
+      addNetwork += 1
+      return jsonResponse({ models: { error: 'upstream quota exceeded' } })
+    },
+  })
+  await runReconcile(addHarness, undefined, new Map(), new Set(), { strategy: 'add', intervalMinutes: 30 })
+  assert.equal(addNetwork, 1)
+  assert.equal(addHarness.editCalls, 0)
+  assert.deepEqual(addHarness.state.providers.vendor.models, [{ id: 'vendor/m1', name: 'Keep Me' }])
+  assert.ok(addHarness.warn.join('\n').includes('模型目录为空'))
 })

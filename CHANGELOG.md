@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0 — 2026-12-24
+
+### 新增：原生插件配置与自动模型目录维护
+
+- 导出 DSH 原生 `Config = Schema.object(...)`（运行时 `Config.listConfigs` 已读到 `status: "schema"`）：
+  - `strategy`: `fill` / `add` / `mirror`，默认 **`add`**；
+  - `intervalMinutes`: **5–30 的整数**，默认 **30**；不合法值由 schema 拒绝。
+- **`add`（默认）**：首次约 1.2 秒后立即读取上游目录，之后每 `intervalMinutes` 分钟重读；自动追加配置中不存在的上游模型 id 并补齐其能力字段；永不自动删除；手动/已有模型与值保留。新增条目只由目录字段构成，不含 `maxTokens`。
+- **`fill`**：保留 v0.1.0 行为，只补已有模型缺失字段，不新增/删除，也不做周期联网。
+- **`mirror`（破坏性 opt-in）**：在成功、格式有效且非空的目录下，新增新模型并删除所有不在目录中的配置模型（包括手填项）；超时、HTTP 错误、无效 JSON、空目录等一律保留原配置并退避。
+- 目录安全：`{models:{id:{...}}}` 映射只接受对象值；异常 HTTP 200 的标量/null/数组条目（如 `{"models":{"error":"quota exceeded"}}`）会被忽略并视为空目录，不追加伪模型、不触发 `mirror` 删除。
+- 周期刷新会重新发送配置凭据（自动发现必需）；`fill` 不周期联网。失败从完成时刻冷却 30 秒并去重重试；自身写入后用新配置指纹复用同一目录缓存与到期时间，不额外重复请求。
+- 依赖：唯一运行时依赖为官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，与 DSH 同款，由 pnpm 正常安装）；隔离 profile 的 tarball 安装、导入与 schema 验证见 EVIDENCE。`engines.dsh` 仍精确锁定 `0.4.0-alpha.1`。
+
+### 验证
+
+- 自动化测试由 24 增至 **30 项全部通过**：21 项纯函数（新增 fill/add/mirror 纯同步语义）、9 项运行时（新增原生 Config 默认/5–30 整数/非法值拒绝、add 周期与重键、mirror 仅成功非空才增删/失败保留/恢复收敛）。
+- 真实 DSH `0.4.0-alpha.1` 重载最终代码后插件仍 `active`；`Config.listConfigs` 读取到 schema；本机 magpie 当前 51 个模型与上游 51 个 id 一致，默认 `add` 首查后配置未改写（mtime 17:03:48 稳定，`reasoningEfforts` 45、`input` 51、`off` 0）。详见 [EVIDENCE.md](EVIDENCE.md)。
+
 ## 0.1.0 — 2026-12-24
 
 首个公开版本。经过发布前独立审查，阻塞项已修复，无已知未修复的发布阻断问题。
