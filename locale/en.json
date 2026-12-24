@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Provider Capability Discovery",
+    "description": "After you add a custom provider in DSH's native Models settings, this plugin reads that provider's own model listing and fills only absent reasoning levels, input types, and capacity metadata. Your manual edits win; there is no separate UI and no traffic proxy."
+  }
+}

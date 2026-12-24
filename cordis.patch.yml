@@ -1,0 +1,3 @@
+- insert:
+    - id: provider-capabilities
+      name: dsh-provider-capabilities

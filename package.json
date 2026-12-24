@@ -1,0 +1,56 @@
+{
+  "name": "dsh-provider-capabilities",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "为 DSH 原生添加的自定义模型供应商自动读取上游公开元数据，补全缺失的思考等级、输入类型和上下文容量；不接管原生界面与请求链路。",
+  "license": "MIT",
+  "author": "sth4me",
+  "homepage": "https://github.com/sth4me/dsh-provider-capabilities#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sth4me/dsh-provider-capabilities.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sth4me/dsh-provider-capabilities/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "provider",
+    "reasoning-efforts",
+    "model-discovery"
+  ],
+  "engines": {
+    "dsh": "0.4.0-alpha.1"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./lib/capabilities": "./lib/capabilities.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "test",
+    "locale",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "EVIDENCE.md",
+    "CHANGELOG.md",
+    "docs",
+    "LICENSE"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/capabilities.test.mjs test/plugin.test.mjs"
+  }
+}
