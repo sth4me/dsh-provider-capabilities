@@ -111,7 +111,9 @@ export const Config = Schema.object({
 
 ### HMR 异步上下文
 
-激活代码运行在 DSH HMR 的 AsyncLocalStorage 事务里，Node 会把该上下文传播给激活内创建的定时器；定时回调中直接 `configEditor.edit()` 会被判 `HMR transactions cannot be nested`。`runOutsideHmrContext()` 在检测到 `hmr.executing.getStore()` 非空时以 `executing.run(undefined, callback)` 清旧标记；实际写入仍进入 HMR 自己的排他事务。`executing` 是当前版本私有字段，已在 `0.4.0-alpha.1` 源码核实并实测；`engines.dsh` 因此精确锁定该版本。若未来改名，插件只记错误类名重试、不损坏配置；升级 DSH 必须逐版验证插件兼容范围。
+激活代码运行在 DSH HMR 的 AsyncLocalStorage 事务里，Node 会把该上下文传播给激活内创建的定时器；定时回调中直接 `configEditor.edit()` 会被判 `HMR transactions cannot be nested`。`runOutsideHmrContext()` 在检测到 `hmr.executing.getStore()` 非空时以 `executing.run(undefined, callback)` 清旧标记；实际写入仍进入 HMR 自己的排他事务。`executing` 是当前版本私有字段，已在 `0.4.0-alpha.1` 源码核实并实测；若未来改名，插件只记错误类名重试、不损坏配置。
+
+`engines.dsh` 按 DSH 官方 `dsh-version.md` 指南声明为 `^0.4.0-alpha.1`：以通过 `Runtime.getVersion` 读取的受测运行版本作为下界，保留预发布后缀。DSH 的兼容判定使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`，因此该范围接受同一 `0.4` 版本线的后续预发布、候选版、正式版与补丁版，排除 `0.3.x` 与 `0.5+`。已实测基线只有 `0.4.0-alpha.1`；范围是兼容性声明，不是对所有未来版本的逐版认证。精确写 `0.4.0-alpha.1` 会拒绝紧接的预发布/补丁版本，不符合官方范围用法，也不应作为兼容性实现机制。
 
 ## 安全与不做
 

@@ -1,8 +1,8 @@
-# 验证记录 — DSH 0.4.0-alpha.1
+# 验证记录 — DSH 模型发现增强
 
 本文件区分**自动化测试**、**真实 DSH 集成检查**与验证边界。记录只描述可复现的受测环境类型和结果，不包含任何用户实例的 provider 名称、地址、模型清单或配置状态。
 
-## 自动化测试（v0.2.1）
+## 自动化测试（v0.2.2）
 
 命令：`npm test`（即 `node --test test/capabilities.test.mjs test/plugin.test.mjs`）→ **30 项通过、0 失败**（Node v24.18.0；唯一运行时依赖 `@deepseek-ai/schemastery@3.20.2-alpha.3` 同时供测试加载 `Config`）。
 
@@ -25,10 +25,17 @@
 
 ## 真实 DSH `0.4.0-alpha.1` 集成检查
 
+- `cordis_inspect` 调用 Host `Runtime.getVersion` 返回 `{"version":"0.4.0-alpha.1"}`；该值用作 `engines.dsh` 的下界。
 - 受测 profile 通过 DSH 插件管理器重载包后：插件行 `moduleName=dsh-provider-capabilities`、`enabled=true`、`fiberPhase=active`；`set_bundle` 返回 `application:"applied"`、无警告。
 - 通过只读 `cordis_inspect → Config.listConfigs` 读取该插件条目：`status:"schema"`，证明原生 `Config` 被 Host 加载，不仅是离线导入。
 - 无显式配置时按默认 `add/30` 启动并完成首查；当受测目录没有配置外的新 id 时，多次观察后配置保持稳定、无多余写入。此结果只说明该次幂等场景，不代表真实环境发生过自动新增或删除。
 - 上游实际增删模型的情况由上面的运行时替身测试覆盖，未声称在真实受测 profile 中演示过上架/下架。
+
+### 版本范围依据
+
+- DSH 官方 `dsh-version.md` 要求用 SemVer 范围声明已支持的 DSH 版本，并把当前运行版本连同预发布后缀作为下界。因此本包声明 `engines.dsh = ^0.4.0-alpha.1`，而不再声明精确 `0.4.0-alpha.1`。
+- DSH 运行时 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility()` 使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`。直接调用受测运行时的这个函数验证：精确 `0.4.0-alpha.1` 只接受同字符串；`^0.4.0-alpha.1` 接受 `0.4.0-alpha.1`、`0.4.0-alpha.2`、`0.4.0-beta.1`、`0.4.0-rc.1`、`0.4.0`、`0.4.1`，并拒绝 `0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.5.0-alpha.1`。
+- 真实执行验证仅在 `0.4.0-alpha.1` 完成；范围用于表达预期兼容边界，不代表其他版本已完成运行验收。
 
 ## 安装与打包检查
 
@@ -40,4 +47,4 @@
 ## 发布前审查
 
 - 独立只读审查覆盖配置 schema、三策略数据安全、周期/缓存、并发/取消、打包和文档一致性；发现的问题均在发布前关闭。
-- `v0.2.1` 只更新展示名和公开文档/夹具，不改变运行逻辑或权限范围。
+- `v0.2.2` 只修正 `engines.dsh` 兼容性声明与相关文档；运行逻辑、默认值、权限范围不变。
