@@ -343,6 +343,7 @@ test('原生配置 UI 贡献：manifest 暴露 client，表单直接注册到插
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.equal(pkg.exports['./client'], './client.js')
   assert.ok(pkg.files.includes('client.js'), 'npm pack must ship the browser entry')
+  assert.equal(pkg.engines.dsh, '>=0.3.0-rc.1 <0.5.0-0', 'support starts at the lowest 0.3.0 RC verified for both native UI and Host')
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.equal(pkg.dsh.client.immediately, true)
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'))

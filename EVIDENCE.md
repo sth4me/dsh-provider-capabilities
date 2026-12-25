@@ -2,7 +2,31 @@
 
 本文件区分**自动化测试**、**真实 DSH 集成检查**与验证边界。记录只描述可复现的受测环境类型和结果，不包含任何用户实例的 provider 名称、地址、模型清单或配置状态。
 
-## v0.3.1 原生配置 UI 真实验收（DSH `0.4.0-alpha.1`）
+## v0.3.2 最低支持版本实测：`0.3.0-rc.1`（UI + Host）
+
+**为什么收紧范围**：此前范围沿用 v0.2.x 的旧版 Host 写回结果，而 v0.3.x 才增加原生配置 UI。公开 npm 版本列表中 `0.3.0` 的最低 RC 是 `0.3.0-rc.1`；按完整功能把它作为最低要求，不再把仅有 Host 结果的更早版本当作当前下界。
+
+**受测对象与方法**：v0.3.2 最终候选包（`npm pack`，含 `client.js`，声明 `engines.dsh = >=0.3.0-rc.1 <0.5.0-0`）经 npm 公开的 `@deepseek-ai/dsh@0.3.0-rc.1` 自带 CLI，安装到该版本独立的隔离 `DSH_HOME/profiles/web`，退出 0，bundle 自动进入 `dsh.profile.bundles`，确认安装版本为 `dsh-provider-capabilities@0.3.2`。启动该版本真实 Web Host，使用独立无界面 Chromium 内核浏览器操作原生页面；上游仅为本地受控合成目录，不连接真实模型服务。
+
+**原生 UI 验收结果**：
+
+- `0.3.0-rc.1` 的已安装插件列表以可点击的卡片标题呈现本插件（可访问名「查看 DSH 模型发现增强」）。打开卡片后**不点击任何额外标签或组件行**，原生详情页就直接出现配置卡片与全部控件，确认插件级 `plugins.bundle.config` 贡献在该旧版已真实生效。
+- 初始策略 `add`、三个选项 `add/fill/mirror`；周期数字输入 `30`，属性 `type=number`、`min=5`、`max=30`、`step=1`，Save 禁用。
+- 周期改成 `4`：Save 仍禁用、出现「请输入 5 到 30 的整数」，不提交非法值。
+- 策略 `fill`、周期 `15` 保存：回执「已保存。DSH 正在应用新配置」，控件更新为 `fill/15`；读隔离 profile 确认原生配置写入 `strategy: fill`、`intervalMinutes: 15`。
+- 恢复 `add/30` 保存成功；console error / page error 为空。
+
+**真实 Host 自动发现结果**：
+
+- 在同一 `0.3.0-rc.1` 隔离 profile 中，用该版本原生 `llm-pi-ai` 的配置结构加入一个只指向本地受控目录的探测供应商；目录返回已有 `probe-existing` 的补充能力，以及原生配置没有的 `probe-new`。
+- 真实 Host 启动后插件只发出 **1 次**目录 GET。原生 `cordis.patch.yml` 中 `probe-existing` 的手填名称保持 `Manual Name`、`reasoningEfforts: false` 保持、`maxTokens: 4321` 保持；缺失的 `contextWindow` 补为 `222222`，`input` 补为 `[text,image]`。
+- 新模型 `probe-new` 被追加：名称 `Probe New`、`contextWindow: 123456`、`input:[text,image]`、`reasoningEfforts:{low:low, high:high, max:max}`；**没有写 `maxTokens`**。Host 运行无报错，未访问任何真实上游。
+
+**当前其他验证点**：`0.4.0-alpha.1` 上 v0.3.0 / v0.3.1 已完成同一原生表单与真实 Host 验证；v0.3.2 只调整版本/范围与文档，页面及 Host 运行代码相同，并在当前运行实例重载确认 active 与 `plugins.bundle.config` 注册。其他中间版本没有逐版实测。v0.3.2 的 31 项自动化测试全部通过。
+
+**边界**：`0.2.3-alpha.4`、`0.3.0-rc.4` 等旧数据是 v0.2.x 时期的 Host 写回实验，不是当前下界的完整功能验收；更早版本现已不在声明范围内。临时目录（旧版安装、隔离 profile、合成服务器、浏览器）验证后清理。
+
+## v0.3.1 原生配置 UI 验收（DSH `0.4.0-alpha.1`；v0.3.2 沿用同一实现）
 
 **为什么需要这轮验证**：v0.2.x 只检查了 `Config.listConfigs → status:"schema"`。这只能证明 Loader 读到了 schema，不能证明 settings 暴露或页面渲染。真实隔离 UI 验证发现两个缺失环节并已修复：
 
@@ -21,9 +45,9 @@
 - 再改回 `add` / `30` 并保存：同样成功，profile 中配置随之更新；页面无 console error / page error。
 - 浏览器验证了真实可编辑、保存、回执和个人 profile 落盘；没有向任何真实模型上游发送请求，也没有改动用户正式 profile 的设置。
 
-**边界**：以上 UI 操作在 `0.4.0-alpha.1` 实测。旧版兼容矩阵是 v0.2.x Host 自动写回实验结果，v0.3.x 的 Client 表单项没有在旧版逐版复跑；不把 Host 写回成功等同于旧版 UI 已验证。
+**边界**：以上是 `0.4.0-alpha.1` 的 UI 会话；最低 RC 的原生 UI 与 Host 已在上面 v0.3.2 一节的 `0.3.0-rc.1` 补充实测。更早的 v0.2.x 历史矩阵仍只代表 Host 写回，不再作为当前范围依据。
 
-## 自动化测试（v0.3.1）
+## 自动化测试（v0.3.2）
 
 命令：`npm test`（即 `node --test test/capabilities.test.mjs test/plugin.test.mjs`）→ **31 项通过、0 失败**（Node v24.18.0；唯一运行时依赖 `@deepseek-ai/schemastery@3.20.2-alpha.3` 同时供测试加载 `Config`）。
 
@@ -53,7 +77,7 @@
 - 无显式配置时按默认 `add/30` 启动并完成首查；当受测目录没有配置外的新 id 时，多次观察后配置保持稳定、无多余写入。此结果只说明该次幂等场景，不代表真实环境发生过自动新增或删除。
 - 上游实际增删模型的情况由上面的运行时替身测试覆盖，未声称在真实受测 profile 中演示过上架/下架。
 
-### 版本范围依据
+### 历史 Host 探测（v0.2.x 时期；非当前版本下界）
 
 **方法**：从 npm 将公开历史版本分别安装到新的隔离目录；每个待测版本使用独立临时 `DSH_HOME`、自己的 CLI 安装同一份临时探测包（仅将测试清单的 `engines.dsh` 改为 `*` 以允许旧版加载，插件运行代码相同）。启动该版本真实的 `web` Host，只连接受控的合成模型目录端点；它返回一个虚构模型并明确给出名称、上下文、`reasoning_levels` 与 `modalities.input`。随后读取该版本自己的 profile 配置，确认是否实际出现插件可写的字段。每个成功样本启动一次、只发出一次目录 GET；未向任何真实模型上游发请求。
 
@@ -70,11 +94,11 @@
 | `0.2.2-rc.3` | 是 | 未观察到插件请求 | 未见配置变化 | 隔离运行不可判定，不据此断言支持或不支持 |
 | `0.2.3-alpha.1` | CLI 无法启动 | 未进入 Host | 不适用 | 隔离安装解析到的 `@deepseek-ai/cordis-plugin-loader@1.1.0` 不提供该包导入的 `EntryValidationError`；属于旧发布包运行环境问题，不能据此判定插件兼容性 |
 
-**声明**：`engines.dsh = >=0.2.3-alpha.4 <0.5.0-0`。下界取最早完整验证成功的 `0.2.3-alpha.4`；上界排除未验证的 `0.5+`。没有逐版测试全部历史与范围内的版本，因此不称“所有更早版本都不支持”，也不把范围当成每个中间版本均已验收。
+**历史声明**：v0.2.x 时期曾声明 `engines.dsh = >=0.2.3-alpha.4 <0.5.0-0`，依据上表最早 Host 写回成功的 `0.2.3-alpha.4`。自 v0.3.2 起当前声明已收紧为 `>=0.3.0-rc.1 <0.5.0-0`；上表仅保留为历史实验记录，不再作为当前下界依据。
 
-**DSH 判定函数核验**：`@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility()` 使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`。直接调用 `0.4.0-alpha.1` 的该函数验证新范围：接受 `0.2.3-alpha.4`、`0.2.3`、`0.3.0-alpha.1`、`0.3.0-rc.4`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.1`；拒绝 `0.2.1-alpha.5`、`0.2.1-rc.1`、`0.2.2-alpha.2`、`0.2.2-rc.3`、`0.2.3-alpha.1` 与 `0.5.0-alpha.1`。旧版 `^0.4.0-alpha.1` 与精确 `0.4.0-alpha.1` 会拒绝已通过真实写回的 `0.2.3-alpha.4`、`0.3.0-rc.4`，因此已弃用。
+**当前 DSH 判定函数核验**：直接调用原生 `evaluatePluginCompatibility(manifest, {}, runtimeVersion)`（manifest 为 v0.3.2，`engines.dsh = >=0.3.0-rc.1 <0.5.0-0`）。`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.1` 均返回无兼容性告警；`0.3.0-alpha.1` 与 `0.5.0-alpha.1` 返回 `engines.dsh` 不满足。接受是 SemVer 判定，不代表所有被接受版本均逐版实测。
 
-**旧版安装器核验**：将最终声明（版本 `0.2.3`、`engines.dsh: >=0.2.3-alpha.4 <0.5.0-0`）的包交给最早验证通过的 `0.2.3-alpha.4` CLI 在另一个隔离 `DSH_HOME` 中安装：退出 0，bundle 自动进入 `dsh.profile.bundles`；旧版安装器也接受该范围。
+**最低 RC 安装器核验**：v0.3.2 最终声明（`engines.dsh: >=0.3.0-rc.1 <0.5.0-0`）由 `0.3.0-rc.1` CLI 在隔离 `DSH_HOME` 安装：退出 0，bundle 自动进入 `dsh.profile.bundles`，安装出的版本与文件确认 0.3.2 / `client.js`。v0.2.3 旧版安装器核验属于已退役范围的历史记录。
 
 以上旧版实验全部在临时目录进行，测试结束后不作为用户配置交付；临时探测包、profile 与注入的诊断标记不进入发布包。
 
@@ -88,6 +112,7 @@
 ## 发布前审查
 
 - 独立只读审查覆盖配置 schema、三策略数据安全、周期/缓存、并发/取消、打包和文档一致性；发现的问题均在发布前关闭。
+- `v0.3.2` 把 `engines.dsh` 收紧为 `>=0.3.0-rc.1 <0.5.0-0`，并在该最低 RC 上对最终候选包完成原生 UI 与真实 Host 自动发现联合验收；运行逻辑、默认值、网络边界不变。
 - `v0.3.1` 把同一原生表单提升注册到 `plugins.bundle.config`，打开插件设置主页即可直接操作；真实 UI 按该路径复验，Host 运行逻辑、`engines.dsh` 范围、默认值、网络边界不变。
 - `v0.3.0` 修复原生配置的 `.volatile()` 声明和组件级 `client.js` 表单；Host 运行逻辑、`engines.dsh` 范围、默认值、网络边界不变。
 - `v0.2.3` 只按旧版端到端结果修正 `engines.dsh` 与相关文档；运行逻辑、默认值、权限范围不变。

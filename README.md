@@ -4,14 +4,14 @@
 
 **没有独立的模型页、没有自己的供应商入口、不代理请求。** 你继续用 DSH 原生的模型选择器、思考等级下拉、模型编辑器和请求链路；策略与周期在 DSH 原生的插件配置里修改。
 
-- 适用：DSH `>=0.2.3-alpha.4 <0.5.0-0`；自动写回引擎已在 `0.2.3-alpha.4`、`0.3.0-rc.4`、`0.4.0-alpha.1` 三个版本上真实加载并验证，范围内其他版本尚未逐版实测。**v0.3.1 的原生配置表单项（策略、周期、保存）已在 `0.4.0-alpha.1` 的实际 Web UI 中操作验证**；旧版是否同样渲染该表单未逐版复验。`llm-pi-ai` 自定义供应商；OpenAI Chat / OpenAI Responses / Anthropic / Gemini 四种协议。
+- 适用：DSH **`>=0.3.0-rc.1 <0.5.0-0`**。下界 **`0.3.0-rc.1`** 已用 v0.3.2 的最终打包产物分别完成真实原生 UI 验收（直接显示、校验、保存、恢复）和真实 Host 自动发现写回（合成上游仅 1 次 GET，新增模型、补字段、保留已有值和 `maxTokens`）；`0.4.0-alpha.1` 也已操作验证同一原生表单并完成真实 Host 验证。范围内其他版本未逐版实测，`0.5+` 未声明支持。`llm-pi-ai` 自定义供应商；OpenAI Chat / OpenAI Responses / Anthropic / Gemini 四种协议。
 - 不适用：代理、OAuth/账号池/额度、非 `llm-pi-ai` 的专属 Provider、按模型名字猜能力、自动写 `maxTokens`。
 
 > 普通用户看「[效果](#效果)」「[立即安装](#立即安装)」「[插件配置](#插件配置dsh-原生)」即可；想贡献代码看「[开发与测试](#开发与测试)」。实现与安全边界详见 [docs/DETAIL.md](docs/DETAIL.md)，实测见 [EVIDENCE.md](EVIDENCE.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 效果
 
-在 DSH 原生「设置 → 模型 → 添加 → 自定义模型 API」里填好供应商地址、密钥和模型后，插件即可开始工作。**v0.3.1 默认策略 `add`**：启动后立即查询一次，之后默认每 **30 分钟**查询一次上游目录。
+在 DSH 原生「设置 → 模型 → 添加 → 自定义模型 API」里填好供应商地址、密钥和模型后，插件即可开始工作。**v0.3.2 默认策略 `add`**：启动后立即查询一次，之后默认每 **30 分钟**查询一次上游目录。
 
 - **自动新增**：上游目录里有、DSH 配置里还没有的模型 id 会自动追加到该供应商；只带目录明确给出的能力字段；
 - **不自动删除**（默认 `add`）：你手动添加的模型、暂时不在上游目录里的模型都会保留；在 `add` 下被手动移除但上游仍列出的模型，下次发现会再次加入；
@@ -35,26 +35,26 @@
 
 ## 立即安装
 
-发布版本：**v0.3.1**。要求 DSH 满足 `>=0.2.3-alpha.4 <0.5.0-0`（已实测版本见上）；唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，用于原生 `Config` schema，由 pnpm 自动安装），无需用户另装依赖，无安装脚本。
+发布版本：**v0.3.2**。要求 DSH 满足 `>=0.3.0-rc.1 <0.5.0-0`；最低 `0.3.0-rc.1` 与当前 `0.4.0-alpha.1` 已实测原生 UI 与 Host，其他中间版本未逐版复测。唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，用于原生 `Config` schema，由 pnpm 自动安装），无需用户另装依赖，无安装脚本。
 
 ### 给人：DSH 原生界面（推荐）
 
 1. 打开 DSH，进入 **Plugins / 插件** 页面，点 **Add plugin / 添加插件**；
 2. 填入下面的 Git 地址并安装：
    ```text
-   github:sth4me/dsh-provider-capabilities#v0.3.1
+   github:sth4me/dsh-provider-capabilities#v0.3.2
    ```
 3. 安装完成后插件应显示为已启用。要改策略或周期：打开 **Plugins / 插件 → DSH 模型发现增强**；页面默认的 **设置** 标签里就直接显示原生配置卡片（策略下拉、周期数字输入、保存/还原），**不用再点「包含的组件」**。保存后 DSH 校验并立即应用；插件默认 `add`、30 分钟。
 4. 打开 **设置 → 模型**，已有自定义供应商会在下一次自动发现后新增/补全，也可重新拉取并保存。无需另开设置页面，不要手改 profile 配置。
 
-> 想去掉版本锁定、跟 `main` 最新版：用 `github:sth4me/dsh-provider-capabilities`（不加 `#v0.3.1`）。
+> 想去掉版本锁定、跟 `main` 最新版：用 `github:sth4me/dsh-provider-capabilities`（不加 `#v0.3.2`）。
 
 ### 给人：命令行
 
 已经装了 `dsh` CLI（`dsh` 在 `PATH` 中）且 `pnpm` 可用时，复制执行：
 
 ```powershell
-dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.1"
+dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.2"
 ```
 
 - 把 `desktop` 换成你要安装的 profile 名（桌面版通常就是 `desktop`）；
@@ -72,18 +72,18 @@ dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.1
 
 如果你就是收到上述请求的 agent：
 
-1. **先确认环境**：DSH 版本应满足 `engines.dsh = >=0.2.3-alpha.4 <0.5.0-0`（已实测 `0.2.3-alpha.4`、`0.3.0-rc.4`、`0.4.0-alpha.1`，其他版本尚未逐版实测）；需要改的是用户**当前使用的那个 profile**。不要从本仓库运行安装脚本或 `npm install`。不要手工编辑 profile 的 `package.json`、`pnpm-lock.yaml`、`cordis.patch.yml`；安装和配置写入都走 DSH 自己的机制。
+1. **先确认环境**：DSH 版本应满足 `engines.dsh = >=0.3.0-rc.1 <0.5.0-0`（最低 `0.3.0-rc.1` 与 `0.4.0-alpha.1` 已实测，其他中间版本未逐版实测）；需要改的是用户**当前使用的那个 profile**。不要从本仓库运行安装脚本或 `npm install`。不要手工编辑 profile 的 `package.json`、`pnpm-lock.yaml`、`cordis.patch.yml`；安装和配置写入都走 DSH 自己的机制。
 2. **首选：DSH 的 `plugin_manager` 工具**（若会话有该工具且权限允许改变 profile，且版本满足上述范围）：
    - 调用：
      ```json
-     { "action": "install_bundle", "target": "github:sth4me/dsh-provider-capabilities#v0.3.1" }
+     { "action": "install_bundle", "target": "github:sth4me/dsh-provider-capabilities#v0.3.2" }
      ```
    - 读取 `application` / `enabled` / `warnings` / `stage`。成功应为已启用并已应用；若要求重启或失败，不要谎报成功。本包无安装脚本、无待批准的构建脚本；唯一依赖 `@deepseek-ai/schemastery` 由 DSH 的 pnpm 正常安装。
    - 用 `list_plugins` 确认存在 `moduleName = "dsh-provider-capabilities"`、`enabled = true`、`fiberPhase = "active"`。仅“安装命令退出 0”不等于运行中。
-    - 若会话有 `cordis_inspect`，可读 `Config.listConfigs`（`name: dsh-provider-capabilities`）：状态应为 `schema`，默认 `strategy: "add"`、`intervalMinutes: 30`，范围 5–30。**注意：这只证明 Host 能解析 schema，不等于 UI 已显示配置项。** 在 `0.4.0-alpha.1` 上还应确认包内有 `client.js` 且客户端插件已加载；最终 UI 验收路径见下面的「插件配置」一节。**不要修改用户的配置值**，只报告。
+    - 若会话有 `cordis_inspect`，可读 `Config.listConfigs`（`name: dsh-provider-capabilities`）：状态应为 `schema`，默认 `strategy: "add"`、`intervalMinutes: 30`，范围 5–30。**注意：这只证明 Host 能解析 schema，不等于 UI 已显示配置项。** 在已实测的 `0.3.0-rc.1` / `0.4.0-alpha.1` 上还应确认包内有 `client.js`，并确认原生 `plugins.bundle.config` 槽位中出现 key=`dsh-provider-capabilities` 的 active 贡献；最终 UI 验收路径见下面的「插件配置」一节。**不要修改用户的配置值**，只报告。
 3. **备选：命令行 agent**，只在确有 `dsh` CLI 且能安全操作目标 profile 时：
    ```powershell
-   dsh plugin --profile <profile> add "github:sth4me/dsh-provider-capabilities#v0.3.1"
+   dsh plugin --profile <profile> add "github:sth4me/dsh-provider-capabilities#v0.3.2"
    ```
    对 `desktop` profile：DSH 必须已完全退出（不要擅自结束用户进程；用户不配合就让他在 Plugins → Add plugin 界面粘贴 Git 地址）。命令成功后重新打开 DSH。
 4. **验收（插件 active 后，首查约 1–2 秒 + 上游目录响应时间）**：
@@ -117,7 +117,7 @@ dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.1
 - `mirror` 是明确的破坏性 opt-in：它不只删除插件加过的模型，也会删除你手动添加且上游目录不返回的模型；仅在上游目录**成功返回且非空**时执行，错误/超时/无效 JSON/空目录都不删。默认 `add` 不会删除任何模型。
 - `add` / `mirror` 下你手动移除某个模型，但上游仍列出它时，后续发现会再次加回；不想它再回来可临时/长期切回 `fill`。
 - 升级自 v0.1.0 的用户注意：**默认策略从“只补字段”变为 `add`**，因此上游新增模型会自动出现；想保持旧行为请在配置里选 `fill`。
-- **已实测的界面行为（v0.3.1，`0.4.0-alpha.1`）**：打开插件卡片后**仅切到原生设置主页、不点标签也不点组件行**，配置卡片就直接可见并在「包含的组件」上方；默认 `add` / `30`。输入 `4` 时 Save 禁用并显示 5–30 整数提示；切到 `fill` / `15` 后保存，DSH 回执接受、控件更新且隔离 profile 记录 `strategy: fill`、`intervalMinutes: 15`；再改回 `add` / `30` 保存同样成功，页面无错误。`Config.listConfigs` 返回 schema 只是必要前提，不能替代这项真实 UI 与落盘验证。
+- **已实测的界面行为（v0.3.2）**：最低 `0.3.0-rc.1` 与 `0.4.0-alpha.1` 都已操作原生配置卡片。`0.3.0-rc.1` 的旧版插件列表用标题按钮打开卡片（可访问名「查看 DSH 模型发现增强」），打开后**不点组件行**即可在原生页看到同一表单；两个版本均确认初始 `add` / `30`，输入 `4` 时 Save 禁用并显示 5–30 整数提示，切到 `fill` / `15` 保存成功且控件更新、profile 记录 `strategy: fill` / `intervalMinutes: 15`，恢复 `add` / `30` 成功，页面无错误。`Config.listConfigs` 返回 schema 只是必要前提，不能替代真实 UI 与落盘验证。
 
 ## 工作原理
 
@@ -174,7 +174,7 @@ DSH 校验并热重载 → 原生模型列表、思考下拉（Default 保留）
 - **只补缺失、不更新已填字段**：上游后来修改已填值不会覆盖；新模型或被原生重拉清空后可补。`add`/`mirror` 只新增目录没有的 id；若模型已存在但目录缺你想要的字段，不会改写已有值。
 - **自定义配置何时生效**：DSH 校验 schema 并重载插件后，新策略/周期立即采用；不合法值被 schema 拒绝并保留原配置。`fill` 不使用周期。
 - **为什么没自动新增/补字段**：确认供应商同时有显式 `api`、http(s) `baseURL`、非空 `models`，目录 GET 可达，需要认证时 `apiKeyEnv` 有效；看 DSH Host 日志里的安全分类（HTTP 状态、超时、模型目录为空等）。
-- **DSH 版本范围**：`engines.dsh` 为 `>=0.2.3-alpha.4 <0.5.0-0`。下界来自真实旧版端到端测试：`0.2.3-alpha.4`、`0.3.0-rc.4`、`0.4.0-alpha.1` 均实际加载插件、从合成目录读到能力并通过各自版本的配置编辑器成功写回；更早的 `0.2.1-alpha.5`、`0.2.1-rc.1`、`0.2.2-alpha.2` 实测不能完成写回。`0.2.2-rc.3` 的隔离安装未能正常加载插件，结果不足以判定该版本；其他版本没有逐版实测，因此范围只表示从最早验证成功的版本到已验证的 `0.4` 版本线，不表示范围内每一版都通过。`0.5+` 未验证、不声明支持。DSH 官方判定已核对会接受上述范围并拒绝更早样本及 `0.5.0-alpha.1`。
+- **DSH 版本范围**：`engines.dsh` 为 **`>=0.3.0-rc.1 <0.5.0-0`**。v0.3.2 起，下界按包含原生配置 UI 的完整实测收紧到 `0.3.0-rc.1`：最终候选包经该版本自己的 CLI 在隔离 profile 安装，真实 Web UI 保存/恢复通过，同一版本的真实 Host 又用合成目录完成自动写回（只 1 次 GET；已有名称、`reasoningEfforts:false`、`maxTokens` 保留，缺失字段补齐，新 id 追加且未写 `maxTokens`）。`0.4.0-alpha.1` 也验证了同一 UI 与 Host；其他中间版本未逐版复测。较早的 `0.2.3-alpha.4`、`0.3.0-rc.4` 仅有 v0.2.x Host 写回实验、没有当时新增 Client 表单的 UI 验证，不再作为当前下界依据；更早版本已超出声明范围。`0.5+` 未验证、不声明支持。DSH 原生 `evaluatePluginCompatibility()` 已核对：接受 `0.3.0-rc.1`、后续 `0.3.0` 预发布/正式线及 `0.4.x`，拒绝 `0.3.0-alpha.1` 与 `0.5.0-alpha.1`。
 - **未来版本失效时**：插件依赖原生配置编辑器、凭据与模型 schema，并对 HMR 私有字段 `executing` 做特性检测。后续 `0.4` 版本若改动这些内部实现，配置写入会安全失败并告警、不会改坏原配置；此时请升级插件或提 issue，不要手工乱改 profile。
 - 不支持：代理、OAuth/账号池/额度、非 `llm-pi-ai` Provider、自动 `maxTokens`、按模型名猜能力。
 

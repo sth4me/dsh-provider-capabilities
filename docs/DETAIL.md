@@ -117,16 +117,16 @@ export const Config = Schema.object({
 
 激活代码运行在 DSH HMR 的 AsyncLocalStorage 事务里，Node 会把该上下文传播给激活内创建的定时器；定时回调中直接 `configEditor.edit()` 会被判 `HMR transactions cannot be nested`。`runOutsideHmrContext()` 在检测到 `hmr.executing.getStore()` 非空时以 `executing.run(undefined, callback)` 清旧标记；实际写入仍进入 HMR 自己的排他事务。`executing` 是当前版本私有字段，已在 `0.4.0-alpha.1` 源码核实并实测；若未来改名，插件只记错误类名重试、不损坏配置。
 
-`engines.dsh` 声明为 `>=0.2.3-alpha.4 <0.5.0-0`。下界不是从当前版本倒推，而是从 npm 安装多个历史版本做真实旧版端到端测试得到：`0.2.3-alpha.4`、`0.3.0-rc.4`、`0.4.0-alpha.1` 均在各自版本的原生 Web Host 中加载本插件，使用隔离 profile 和合成目录端点的自定义供应商，经旧版配置编辑器写回 `reasoningEfforts`、`input`、`name`、`contextWindow`。更早的 `0.2.1-alpha.5` 能加载并请求目录，但旧版 `configEditor.edit()` 在 `recompose` 报 `profile reload requires the root Include entry`，无法写回；`0.2.1-rc.1`、`0.2.2-alpha.2` 同样未写回。`0.2.3-alpha.1` 的发布包在隔离安装后因 `cordis-plugin-loader` 缺少导出而 CLI 无法启动；`0.2.2-rc.3` 未观察到插件加载，不能据此判定兼容或不兼容。未测试所有历史版本，因此下界取最早完整验证成功的 `0.2.3-alpha.4`。
+`engines.dsh` 声明为 **`>=0.3.0-rc.1 <0.5.0-0`**。这不是从当前版本倒推：从 npm 公开版本列表确认 `0.3.0` 的最低 RC 为 `0.3.0-rc.1`，再把 **v0.3.2 的最终打包产物原样**（不再修改 engines）交给它的原生 CLI 安装到隔离 `DSH_HOME/profiles/web`。该版本真实的 Web Host 与独立无界面浏览器完成两项端到端验证：① 原生旧版插件列表点开本插件卡片后，默认详情页直接显示配置卡片，校验和保存 `fill/15` 写入 profile、恢复 `add/30` 成功；② 同一隔离 profile 中由原生 `llm-pi-ai` 配置一个只指向受控合成目录的探测供应商，真实 Host 上的插件只发 1 次 GET，经该版本配置编辑器追加新模型并补齐 `contextWindow`、`input:[text,image]`、`reasoningEfforts:{low,high,max}`，同时保留已有 `name`、`reasoningEfforts:false` 与 `maxTokens:4321`，新增模型不含 `maxTokens`。`0.4.0-alpha.1` 也实际验证了相同的原生配置 UI、默认值与 Host 写回。其他中间版本未逐版复跑，只声明落在 SemVer 范围内。
 
-DSH 的兼容判定使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`。直接调用 `0.4.0-alpha.1` 的 `evaluatePluginCompatibility()` 核验：该范围接受 `0.2.3-alpha.4`、`0.2.3`、`0.3.0-alpha.1`、`0.3.0-rc.4`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.1`，拒绝 `0.2.1-alpha.5`、`0.2.2-alpha.2`、`0.2.3-alpha.1` 与 `0.5.0-alpha.1`。已实测版本有三个代表点，其他同范围版本未逐版运行；范围是兼容性声明，不是全部版本的认证。
+DSH 的兼容判定使用 SemVer 预发布规则。直接调用当前原生 `evaluatePluginCompatibility({name:'dsh-provider-capabilities',version:'0.3.2',engines:{dsh:'>=0.3.0-rc.1 <0.5.0-0'}}, {}, runtimeVersion)` 核验：`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.1` 返回无兼容性告警；`0.3.0-alpha.1` 与 `0.5.0-alpha.1` 返回 `engines.dsh` 不满足。SemVer 接受不等于每个候选版都实测。
 
-HMR 上下文逃逸从 `0.2.3-alpha.4` 到 `0.4.0-alpha.1` 实测有效。若更后续版本改变该私有实现或 `configEditor`/凭据接口，插件的异常处理会保留原配置并只写安全分类告警，不保证自动写入仍成功；这类破坏性变化需要按新版本适配并收窄或更新范围。
+HMR 上下文逃逸已在最低支持的 `0.3.0-rc.1`（v0.3.2 真实 Host 写回）及 `0.4.0-alpha.1` 实测有效。若更后续版本改变该私有实现或 `configEditor`/凭据接口，插件的异常处理会保留原配置并只写安全分类告警，不保证自动写入仍成功；这类破坏性变化需要按新版本适配并收窄或更新范围。
 
 ## 安全与不做
 
 - 不直接读写 profile 的 `cordis.patch.yml`、不改 `app.asar`、不扫描其他文件或 IDE 凭据；模型配置写入只走 `configEditor.edit`。
-- 无 Client 代码/slot/独立设置页；原生插件配置由导出的 `Config` 提供。
+- 无独立设置页、侧栏入口或独立供应商页；`client.js` 只注册到 DSH 原生插件配置槽位，配置读取/校验/落盘由 Host 的 `Config` 与 `configForms` 负责。
 - 不写密钥到磁盘/日志/缓存明文，不跟随重定向，不带 Cookie，无系统/自定义代理，无遥测，不代理推理流量。
 - `maxTokens` 永不自动写；`add` 不删除；`mirror` 只在成功非空目录下删除所有未列出的配置项，显式 opt-in；不按模型名过滤聊天/embedding，不猜能力。
 
