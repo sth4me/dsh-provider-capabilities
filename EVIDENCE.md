@@ -2,24 +2,45 @@
 
 本文件区分**自动化测试**、**真实 DSH 集成检查**与验证边界。记录只描述可复现的受测环境类型和结果，不包含任何用户实例的 provider 名称、地址、模型清单或配置状态。
 
-## 自动化测试（v0.2.3）
+## v0.3.0 原生配置 UI 真实验收（DSH `0.4.0-alpha.1`）
 
-命令：`npm test`（即 `node --test test/capabilities.test.mjs test/plugin.test.mjs`）→ **30 项通过、0 失败**（Node v24.18.0；唯一运行时依赖 `@deepseek-ai/schemastery@3.20.2-alpha.3` 同时供测试加载 `Config`）。
+**为什么需要这轮验证**：v0.2.x 只检查了 `Config.listConfigs → status:"schema"`。这只能证明 Loader 读到了 schema，不能证明 settings 暴露或页面渲染。真实隔离 UI 验证发现两个缺失环节并已修复：
+
+1. DSH `dsh-settings` 的 `volatileForm()` 只投影带 `.volatile()` 元数据的字段。v0.2.x 的字段只有 `.default()`，因此 `settings.describe()` 的 namespace 列表没有该插件，`configForms.get()` 的 snapshot 一直停在 `loading`，页面无控件可改。
+2. 原生 Plugins 页只渲染已注册的 `plugins.row.config` / `plugins.bundle.config` 贡献；仅有 Host `Config` 不会自动画表单。v0.3.0 新增 `client.js`，通过 DSH 的 React/`slots` 模块注册到原生 row 配置槽位并消费宿主传入的 `ConfigForm`。
+
+**修复后的实际验收环境与方法**：把最终 `npm pack` 包用受测版本自带 CLI 安装到全新的隔离 `DSH_HOME` 的临时 profile；启动受测版本真实 Web Host；使用独立无界面 Chromium 浏览器（不连接用户正在使用的桌面窗口或配置），打开原生 Plugins 页。验证对象全部是临时 profile，测试完清理。
+
+**界面操作结果**：
+
+- Plugins 已安装列表显示 **DSH 模型发现增强 v0.3.0**；打开卡片 → **设置** → 点击「包含的组件」中的同名组件，出现内嵌原生配置卡片，没有新侧栏或独立设置页。
+- 初始值：策略下拉 `add`，三个选项为 `fill` / `add` / `mirror`；周期数字输入 `30`，DOM 属性 `type=number`、`min=5`、`max=30`、`step=1`；未修改时 Save 禁用。
+- 把周期改成 `4`：Save 保持禁用，卡片内显示「请输入 5 到 30 的整数」；没有向 Host 提交非法值。
+- 选择 `fill`、周期 `15`：Save 启用；点击后返回「已保存。DSH 正在应用新配置」，控件显示已保存的 `fill` / `15`，Save 再次禁用；读取隔离 profile 原生 `cordis.patch.yml` 确认写入该组件 `config: { strategy: fill, intervalMinutes: 15 }`。
+- 再改回 `add` / `30` 并保存：同样成功，profile 中配置随之更新；页面无 console error / page error。
+- 浏览器验证了真实可编辑、保存、回执和个人 profile 落盘；没有向任何真实模型上游发送请求，也没有改动用户正式 profile 的设置。
+
+**边界**：以上 UI 操作在 `0.4.0-alpha.1` 实测。旧版兼容矩阵是 v0.2.x Host 自动写回实验结果，v0.3.0 新增的 Client 表单项没有在旧版逐版复跑；不把 Host 写回成功等同于旧版 UI 已验证。
+
+## 自动化测试（v0.3.0）
+
+命令：`npm test`（即 `node --test test/capabilities.test.mjs test/plugin.test.mjs`）→ **31 项通过、0 失败**（Node v24.18.0；唯一运行时依赖 `@deepseek-ai/schemastery@3.20.2-alpha.3` 同时供测试加载 `Config`）。
 
 - `test/capabilities.test.mjs`（**21 项，纯函数，全部使用合成夹具**）：通用/兼容网关、OpenRouter 风格、Gemini 的字段方言；显式否定；对象式能力表；精确输入 token；安全整数；重复 id 并集；`{models:{id:{...}}}` 映射仅接受对象条目；目录地址与认证头；指纹；只补缺失且不修改输入对象。
   - `syncCapabilities` 的 `fill`：不新增/不删；已有 `name`、`reasoningEfforts:false`、`maxTokens` 保留。
   - `add`：追加目录新 id，保留手动模型与已有值；新模型只有目录字段，不含 `maxTokens`；重复运行幂等。
   - `mirror`：成功非空目录下新增并删除上游不存在项（含手填项）；空目录不删除；异常标量/null/数字/数组条目被忽略，不产生伪模型。
-- `test/plugin.test.mjs`（**9 项运行时，真实 Web `Response`/`ReadableStream`、真实 `AsyncLocalStorage`，其余为内存编辑器/时钟/网络替身**）：
+- `test/plugin.test.mjs`（**10 项运行时/集成，真实 Web `Response`/`ReadableStream`、真实 `AsyncLocalStorage`，其余为内存编辑器/时钟/网络替身**）：
   1. HMR 继承上下文清除后经配置编辑器写回；凭据只进请求头；配置与日志不含密钥；不写 `maxTokens`。
   2. `fill` 补齐后跨缓存期不再联网；原生重拉清空仍用缓存补回；模型 id 变化才重新发现；删除供应商后缓存/失败记录清空。
   3. 非法、缺失、未配置、解析异常的凭据与非法自定义 header 不联网、不写配置；含密钥的原始 fetch 异常不回显。
   4. 响应上限按实际字节流计数：少报/巨大 `Content-Length`、超限立即 `cancel()`、边界及 UTF-8 多字节计数。
   5. fetch 在途或等待配置编辑时取消：不写回、不记成功日志。
   6. 真实定时器 + 继承 `AsyncLocalStorage(true)`：`apply(ctx)` 默认 `add/30` 完成首查、清 HMR 上下文、dispose 后停止。
-  7. 原生 `Config` schema：空配置 `{strategy:"add",intervalMinutes:30}`；`fill/add/mirror` 接受；5/6/29/30 接受；4、31、0、-5、5.5、字符串、NaN、非法策略被拒绝。
+  7. 原生 `Config` schema：两字段均为 volatile 活引用并用 `.get()` 取值；空配置为 `{strategy:"add",intervalMinutes:30}`；`fill/add/mirror` 接受；5/6/29/30 接受；4、31、0、-5、5.5、字符串、NaN、非法策略被拒绝；同一个活引用在值变化后返回新策略/周期，证明每轮读取不会冻结旧值。
   8. `add` 周期：首查追加新模型并补全，新模型无 `maxTokens`；日志报告数量；写回后缓存重键且立即再跑不重复 fetch；到期前不查、到期查第二次且幂等；不同 `intervalMinutes` 改变到期时间。
   9. `mirror` 运行时：首查新增并删除手填项，已有名称/`reasoningEfforts:false`/`maxTokens` 保留；到期返回空目录只告警不删除并冷却重试；HTTP 失败保留原列表；恢复为仅含部分模型的成功非空目录后按契约收敛；异常 HTTP 200 `{models:{"error":"…"}}` 不编辑、不删除、不追加伪模型。独立 `add` 场景同样不写配置并告警“模型目录为空”。
+  10. UI 贡献回归：manifest 暴露 `./client`、`client.js` 打进包、`dsh.client` 声明 web/immediate；执行浏览器入口源码验证它只注入 `slots` 并注册到 `plugins.row.config` 的 `dsh-provider-capabilities#provider-capabilities`；四个控件标记 `strategy`、`intervalMinutes`、`save`、`reset` 均存在。实际渲染与保存由上面真实浏览器验收覆盖，本项只防打包/注册回归。
 
 这些测试验证插件自身逻辑与边界，不等同于对真实计费上游的端到端验收。
 
@@ -66,4 +87,5 @@
 ## 发布前审查
 
 - 独立只读审查覆盖配置 schema、三策略数据安全、周期/缓存、并发/取消、打包和文档一致性；发现的问题均在发布前关闭。
+- `v0.3.0` 修复原生配置的 `.volatile()` 声明和 `client.js` 原生槽位表单，并在真实 DSH Web UI 验收；Host 运行逻辑、`engines.dsh` 范围、默认值、网络边界不变。
 - `v0.2.3` 只按旧版端到端结果修正 `engines.dsh` 与相关文档；运行逻辑、默认值、权限范围不变。

@@ -1,8 +1,8 @@
 {
   "name": "dsh-provider-capabilities",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "type": "module",
-  "description": "增强 DSH 原生模型发现：为原生添加的自定义模型供应商读取上游模型目录，按原生插件配置自动新增模型或完整镜像，并只补缺失的思考等级、输入类型、上下文窗口与显示名；不接管原生界面与请求链路。",
+  "description": "增强 DSH 原生模型发现：为原生添加的自定义模型供应商读取上游模型目录，并在原生 Plugins 配置表单中调整策略与周期，自动新增模型或完整镜像，只补缺失的思考等级、输入类型、上下文窗口与显示名；不接管原生界面与请求链路。",
   "license": "MIT",
   "author": "sth4me",
   "homepage": "https://github.com/sth4me/dsh-provider-capabilities#readme",
@@ -29,6 +29,7 @@
   },
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./lib/capabilities": "./lib/capabilities.js",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
@@ -36,6 +37,7 @@
   },
   "files": [
     "index.js",
+    "client.js",
     "lib",
     "test",
     "locale",
@@ -51,6 +53,13 @@
     "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
   },
   "scripts": {

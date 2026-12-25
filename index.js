@@ -34,8 +34,8 @@ export const Config = Schema.object({
     Schema.const('fill'),
     Schema.const('add'),
     Schema.const('mirror'),
-  ]).default('add'),
-  intervalMinutes: Schema.natural().min(5).max(30).default(30),
+  ]).default('add').volatile(),
+  intervalMinutes: Schema.natural().min(5).max(30).default(30).volatile(),
 })
 
 const STRATEGIES = new Set(['fill', 'add', 'mirror'])
@@ -51,10 +51,15 @@ class DiscoveryError extends Error {}
 class NoChange extends Error {}
 
 function normalizeOptions(config) {
-  const strategy = typeof config?.strategy === 'string' && STRATEGIES.has(config.strategy)
-    ? config.strategy
+  const read = (name) => {
+    const value = config?.[name]
+    return value !== null && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value
+  }
+  const strategyValue = read('strategy')
+  const strategy = typeof strategyValue === 'string' && STRATEGIES.has(strategyValue)
+    ? strategyValue
     : DEFAULT_OPTIONS.strategy
-  const minutes = config?.intervalMinutes
+  const minutes = read('intervalMinutes')
   const intervalMinutes = Number.isInteger(minutes) && minutes >= 5 && minutes <= 30
     ? minutes
     : DEFAULT_OPTIONS.intervalMinutes
@@ -381,7 +386,6 @@ function runOutsideHmrContext(ctx, callback) {
 }
 
 export function apply(ctx, configInput) {
-  const options = normalizeOptions(configInput)
   const reporter = createReporter(ctx)
   const cache = new Map()
   const failedKeys = new Set()
@@ -395,7 +399,9 @@ export function apply(ctx, configInput) {
     try {
       const editor = ctx.get?.('configEditor') ?? ctx.configEditor
       if (editor && typeof editor.entries === 'function' && typeof editor.edit === 'function') {
-        await reconcile(ctx, editor, cache, failedKeys, reporter, lifecycle.signal, options)
+        // Volatile fields are live references: read the current strategy and
+        // cadence on every pass instead of freezing activation-time values.
+        await reconcile(ctx, editor, cache, failedKeys, reporter, lifecycle.signal, normalizeOptions(configInput))
       }
     } catch (error) {
       if (!stopped) reporter.warn(`[provider-capabilities] 本轮检查失败（${safeFailure(error)}）`)
@@ -415,6 +421,7 @@ export function apply(ctx, configInput) {
     }
     const first = setTimeout(scheduleTick, FIRST_LOOK_MS)
     const interval = setInterval(scheduleTick, POLL_MS)
+    const options = normalizeOptions(configInput)
     const cadence = options.strategy === 'fill'
       ? '仅在仍有字段缺失时读取上游目录'
       : `每 ${options.intervalMinutes} 分钟刷新上游目录`

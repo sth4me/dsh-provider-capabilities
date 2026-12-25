@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
 
 import { Config, apply, __test } from '../index.js'
 
@@ -310,9 +312,15 @@ test('真实定时器 + 继承的 HMR AsyncLocalStorage：默认 add 策略仍�
 })
 
 test('原生 Config schema：默认 add/30，周期只接受 5–30 的整数，策略只接受 fill/add/mirror', () => {
-  assert.deepEqual(Config({}), { strategy: 'add', intervalMinutes: 30 })
-  for (const strategy of ['fill', 'add', 'mirror']) assert.deepEqual(Config({ strategy }), { strategy, intervalMinutes: 30 })
-  for (const intervalMinutes of [5, 6, 29, 30]) assert.deepEqual(Config({ intervalMinutes }), { strategy: 'add', intervalMinutes })
+  const plain = input => {
+    const parsed = Config(input)
+    assert.equal(typeof parsed.strategy.get, 'function', 'strategy must be volatile so settings.describe exposes it to the native form')
+    assert.equal(typeof parsed.intervalMinutes.get, 'function', 'intervalMinutes must be volatile so settings.describe exposes it to the native form')
+    return { strategy: parsed.strategy.get(), intervalMinutes: parsed.intervalMinutes.get() }
+  }
+  assert.deepEqual(plain({}), { strategy: 'add', intervalMinutes: 30 })
+  for (const strategy of ['fill', 'add', 'mirror']) assert.deepEqual(plain({ strategy }), { strategy, intervalMinutes: 30 })
+  for (const intervalMinutes of [5, 6, 29, 30]) assert.deepEqual(plain({ intervalMinutes }), { strategy: 'add', intervalMinutes })
   for (const intervalMinutes of [4, 31, 0, -5, 5.5, '10', Number.NaN]) {
     assert.throws(() => Config({ intervalMinutes }), `intervalMinutes=${String(intervalMinutes)} must be rejected`)
   }
@@ -320,6 +328,58 @@ test('原生 Config schema：默认 add/30，周期只接受 5–30 的整数，
   assert.deepEqual(__test.normalizeOptions(undefined), { strategy: 'add', intervalMinutes: 30 })
   assert.deepEqual(__test.normalizeOptions({ strategy: 'bogus', intervalMinutes: 4 }), { strategy: 'add', intervalMinutes: 30 })
   assert.deepEqual(__test.normalizeOptions({ strategy: 'mirror', intervalMinutes: 5 }), { strategy: 'mirror', intervalMinutes: 5 })
+  // Cordis volatile fields are read through get(); one live reference reflects edits without re-activation.
+  let strategy = 'fill'
+  let intervalMinutes = 12
+  const live = { strategy: { get: () => strategy }, intervalMinutes: { get: () => intervalMinutes } }
+  assert.deepEqual(__test.normalizeOptions(live), { strategy: 'fill', intervalMinutes: 12 })
+  strategy = 'mirror'
+  intervalMinutes = 7
+  assert.deepEqual(__test.normalizeOptions(live), { strategy: 'mirror', intervalMinutes: 7 })
+})
+
+test('原生配置 UI 贡献：manifest 暴露 client，浏览器入口注册到正确的 plugins.row.config 键', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.equal(pkg.exports['./client'], './client.js')
+  assert.ok(pkg.files.includes('client.js'), 'npm pack must ship the browser entry')
+  assert.equal(pkg.dsh.client.platform, 'web')
+  assert.equal(pkg.dsh.client.immediately, true)
+  assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-plugin-manager'))
+  let definition
+  const sandbox = { window: { __ModuleLoader__: { load(value) { definition = value } } } }
+  vm.runInNewContext(source, sandbox, { filename: 'client.js' })
+  assert.equal(definition.id, 'dsh-provider-capabilities')
+  const ReactStub = {
+    createElement: () => null,
+    useState: value => [value, () => {}],
+    useEffect: () => {},
+  }
+  const client = definition.factory(name => {
+    assert.equal(name, 'react')
+    return ReactStub
+  })
+  assert.deepEqual([...client.inject], ['slots'])
+  let injectedSlot
+  let registered
+  client.apply({
+    slots: {
+      inject(slot, callback) {
+        injectedSlot = slot
+        return callback()
+      },
+      register(target, component) {
+        registered = { target, component }
+      },
+    },
+  })
+  assert.equal(injectedSlot, 'plugins.row.config')
+  assert.equal(registered.target.name, 'plugins.row.config')
+  assert.equal(registered.target.key, 'dsh-provider-capabilities#provider-capabilities')
+  assert.equal(typeof registered.component, 'function')
+  for (const control of ["'data-setting': 'strategy'", "'data-setting': 'intervalMinutes'", "'data-action': 'save'", "'data-action': 'reset'"]) {
+    assert.ok(source.includes(control), `native form must retain ${control}`)
+  }
 })
 
 test('add 周期：首查自动追加新模型并补全；自身写入不触发重复 fetch；到期按 intervalMinutes 重新发现', async t => {

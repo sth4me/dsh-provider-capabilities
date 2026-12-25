@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — 2026-12-25
+
+### 修复：原生插件设置页现在真正可配置
+
+- **根因一**：DSH 只把带 `.volatile()` 的 Config 字段暴露给 `settings.describe()` / `configForms`。v0.2.x 的 `strategy` 与 `intervalMinutes` 只有 `.default()`；虽然 `Config.listConfigs` 报 `schema`，设置镜像里却没有该 namespace，表单只能停在加载态。现两字段均声明为 volatile，并按 Cordis 活引用 `.get()` 读取。
+- **根因二**：原生 Plugins 页只显示注册到 `plugins.row.config` / `plugins.bundle.config` 的贡献，Host 导出 `Config` 不会自动生成表单。新增很小的浏览器入口 `client.js`（`exports["./client"]` + `dsh.client`），只注册到原生 `plugins.row.config` 槽位，使用宿主传入的 `ConfigForm` 保存，没有独立设置页。
+- **页面控件**：策略下拉（`fill` / `add` / `mirror`，说明各语义）、周期数字输入（5–30，step 1）、保存/还原按钮与中英双语标签；非法周期本地禁用保存并提示，只读/加载/不可用有明确状态。写入、schema 校验、revision 保护、落盘与热生效仍由 DSH 原生机制负责。
+- **实时生效**：`apply()` 每轮重新读取 volatile 配置的当前 `.get()` 值，策略/周期调整不会继续使用启动时冻结的旧值。
+- **验证**：在隔离 `DSH_HOME` 的真实 `0.4.0-alpha.1` Web Host + 独立无界面浏览器中完成 UI 验收：表单真实可见；初始 `add/30`；输入 `4` 被拦截；保存 `fill/15` 成功并写入隔离 profile；恢复 `add/30` 成功；无页面错误。自动化测试 31 项通过（原生 Config 测试改为校验两个字段的 volatile getter 与活引用更新，并新增 Client 打包/槽位注册回归）。详见 [EVIDENCE.md](EVIDENCE.md)。
+- **兼容边界**：`engines.dsh` 未改变。旧版验证是 v0.2.x Host 自动写回；v0.3.0 的新 Client 表单未在旧版逐版复跑，不把旧版 Host 结果当作其 UI 已验证。
+
 ## 0.2.3 — 2026-12-25
 
 ### DSH 兼容下界按旧版实测修正

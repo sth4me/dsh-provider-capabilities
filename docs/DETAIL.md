@@ -8,7 +8,7 @@ DSH `0.4.0-alpha.1` 的原生模型设置页负责添加/删除供应商、协�
 
 ## DSH 原生插件配置
 
-`index.js` 默认导出形式是 `apply(ctx, config)`，并导出 `Config = Schema.object(...)`。唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，与 DSH 使用同款，由 pnpm 安装）；只声明 peer 在全新 profile 不会自动落到根 `node_modules`，独立导入会找不到，因此按官方插件做法列为普通 dependency。在受测 DSH `0.4.0-alpha.1` 实例中，`cordis_inspect → Config.listConfigs` 已读到该插件 `status: "schema"`。
+`index.js` 默认导出形式是 `apply(ctx, config)`，并导出 `Config = Schema.object(...)`。唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，由 pnpm 安装）；只声明 peer 在全新 profile 不会自动落到根 `node_modules`，独立导入会找不到，因此按官方插件做法列为普通 dependency。`cordis_inspect → Config.listConfigs` 只能证明 Loader 读到了 schema；要出现在原生设置和可写表单中，还缺下面两个必需环节。
 
 ```js
 export const Config = Schema.object({
@@ -16,15 +16,19 @@ export const Config = Schema.object({
     Schema.const('fill'),
     Schema.const('add'),
     Schema.const('mirror'),
-  ]).default('add'),
-  intervalMinutes: Schema.natural().min(5).max(30).default(30),
+  ]).default('add').volatile(),
+  intervalMinutes: Schema.natural().min(5).max(30).default(30).volatile(),
 })
 ```
 
 - `strategy` 只接受 `fill` / `add` / `mirror`，默认 **`add`**；其他字符串由 schema 拒绝。
 - `intervalMinutes` 只接受 **5–30 的整数**，默认 **30**；4、31、小数、字符串、NaN 都被拒绝（运行时核验错误信息如 `expected number >= 5`、`expected number multiple of 1`）。
-- 配置在 DSH 原生 Plugins 页的插件配置表单里修改；保存后 DSH 校验 schema 并重载插件，`apply` 采用新策略/周期。插件不直接改写 profile 文件。
-- 单元测试直接调 `apply(ctx)` 时用代码内 fallback 默认 `add/30`；正常 DSH 激活时 `config` 已由 schema 解析。
+- **`.volatile()` 是设置页可见的必要条件**：DSH `dsh-settings` 的 `volatileForm()` 只保留最近祖先带 volatile 元数据的字段；没有 `.volatile()` 时即使 `Config.listConfigs` 显示 `status:"schema"`，`settings.describe()` 也不会返回该 namespace，`configForms.get()` 永远停在 `loading`。此前 v0.2.x 的原生配置实际不可在 UI 编辑，v0.3.0 修复。
+- **读取当前值**：Cordis 把 volatile 字段包装为带 `.get()` 的活引用。`normalizeOptions()` 同时兼容普通值（单元/直接调用）与 `.get()` 活引用；`apply()` 不再冻结启动时的值，而是每轮 `reconcile` 前重新读取当前策略与周期。保存后即使不重新加载插件也能按新值执行；DSH 重载后新激活同样读取新值。
+- **原生 UI 贡献**：`client.js` 在浏览器通过 `window.__ModuleLoader__` 加载，只依赖 React 与 `slots`；`ctx.slots.inject('plugins.row.config', …)` 以 `dsh-provider-capabilities#provider-capabilities` 注册组件。天然挂在原生 Plugins 页「组件 → 设置」内，不需要侧栏入口或独立页面。
+- **使用 DSH 的 ConfigForm**：页面传入的 `props.form` 是宿主 `ConfigPageForm`，包含 `state`（`status`/`value`/`writable`/`revision`）与 `mutate(ops, expectedRevision)`。组件只做两个控件、禁用非法数值和调用 `set` 路径操作。写入队列、schema 校验、revision 冲突保护、profile 落盘、热更新均由 DSH 负责；组件失败不影响 Host 自动维护。
+- 单元测试直接调 `apply(ctx)` 时可用普通对象配置或带 `.get()` 的活引用；正常 DSH 激活时 `config` 由 schema 解析为 volatile 引用。`Config({})` 的原生解析结果必须用 `.get()` 读取默认值。
+- **真实 UI 验证**：在隔离 `DSH_HOME` 用真实当前版本 Web Host 安装本包，用独立无界面浏览器打开原生 Plugins 页面并展开组件，确认表单实际出现与上述控件/保存行为；这不是以 `Config.listConfigs` 代替 UI 验收。详细记录见 [EVIDENCE.md](../EVIDENCE.md)。
 
 ## 三种策略
 
@@ -128,7 +132,7 @@ HMR 上下文逃逸从 `0.2.3-alpha.4` 到 `0.4.0-alpha.1` 实测有效。若更
 
 ## 测试
 
-`npm install`（安装唯一运行时依赖 `@deepseek-ai/schemastery`，也供测试加载 `Config`），然后 `npm test`：**30 项通过**。
+`npm install`（安装唯一运行时依赖 `@deepseek-ai/schemastery`，也供测试加载 `Config`），然后 `npm test`：**31 项通过**。
 
 - `test/capabilities.test.mjs` 21 项：v0.1.0 的方言/否定/输入 token/安全整数/重复 id/目录形状（异常标量/null/数组映射条目忽略）/URL/headers/指纹/只补缺失不修改输入；新增 `syncCapabilities` 的 fill、add、mirror（手填标量/maxTokens 保留、新模型不写 maxTokens、add 不删、mirror 空目录不删、非空目录含手填项删除、异常标量错误映射不新增/不删除、未知策略回退）。
 - `test/plugin.test.mjs` 9 项：真实 Web `Response`/`ReadableStream`、真实 `AsyncLocalStorage`、内存编辑器/时钟替身；覆盖 HMR 上下文写入、凭据/headers 安全且不泄密、fetch 原始错误不回显、8 MiB 流式 cancel/UTF-8 字节、fill 稳定停止与缓存补回/离场清理、生命周期取消；新增原生 `Config` 默认值/边界/非法值拒绝、`add` 首查新增/重键不重复 fetch/到期重查/不同周期、`mirror` 成功非空增删/空与 HTTP503 保留/冷却重试/恢复收敛/异常 HTTP200 标量错误映射不写不删、真实定时器默认 `add/30` 启动与 dispose。替身不等同真实 DSH 验收；真实记录见 [EVIDENCE.md](../EVIDENCE.md)。
