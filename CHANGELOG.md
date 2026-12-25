@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 — 2026-12-25
+
+### 修复：插件「设置」主页直接显示配置，不再藏在组件里
+
+- v0.3.0 只把表单注册到 `plugins.row.config`，用户打开插件卡片的原生 **设置** 标签时只看到「包含的组件」，必须再点进组件才能看到策略和周期，容易被认为配置不存在。
+- 现把同一张原生卡片同时注册到插件级 `plugins.bundle.config`（key 为包名 `dsh-provider-capabilities`），并把 `configForms.get('provider-capabilities')` 接到 `React.useSyncExternalStore`。打开插件卡片默认的 **设置** 页，即可在「包含的组件」上方直接看到策略下拉、周期输入、保存/还原；组件行入口保留。
+- 真实验收按用户路径：隔离 `DSH_HOME` 安装打包产物并启动真实 Web Host，用独立无界面浏览器打开 Plugins → 点开 **DSH 模型发现增强**，**不额外点击标签或组件行**，表单即直接可见；初始 `add/30`；周期 `4` 被拦截；保存 `fill/15` 成功并写入隔离 profile；恢复 `add/30` 成功；页面零错误。
+- 自动化测试仍为 **31 项全过**；UI 贡献回归改为断言同时注册插件级和组件级槽位、两处共用同一组件、通过 `configForms` 的 `provider-capabilities` namespace 订阅。
+- `engines.dsh` 与 Host 运行逻辑不变；UI 真实验收版本仍为 `0.4.0-alpha.1`。
+
 ## 0.3.0 — 2026-12-25
 
 ### 修复：原生插件设置页现在真正可配置

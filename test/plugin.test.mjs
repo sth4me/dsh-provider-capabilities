@@ -338,7 +338,7 @@ test('原生 Config schema：默认 add/30，周期只接受 5–30 的整数，
   assert.deepEqual(__test.normalizeOptions(live), { strategy: 'mirror', intervalMinutes: 7 })
 })
 
-test('原生配置 UI 贡献：manifest 暴露 client，浏览器入口注册到正确的 plugins.row.config 键', () => {
+test('原生配置 UI 贡献：manifest 暴露 client，表单直接注册到插件级设置并保留组件级入口', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   assert.equal(pkg.exports['./client'], './client.js')
@@ -354,29 +354,37 @@ test('原生配置 UI 贡献：manifest 暴露 client，浏览器入口注册到
     createElement: () => null,
     useState: value => [value, () => {}],
     useEffect: () => {},
+    useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
   }
   const client = definition.factory(name => {
     assert.equal(name, 'react')
     return ReactStub
   })
-  assert.deepEqual([...client.inject], ['slots'])
-  let injectedSlot
-  let registered
+  assert.deepEqual([...client.inject], ['slots', 'configForms'])
+  const injectedSlots = []
+  const registered = []
+  const fakeForm = { state: { status: 'ready', value: {}, writable: true }, subscribe: () => () => {}, getSnapshot: () => ({}) }
+  let requestedNamespace
   client.apply({
+    configForms: { get(namespace) { requestedNamespace = namespace; return fakeForm } },
     slots: {
       inject(slot, callback) {
-        injectedSlot = slot
+        injectedSlots.push(slot)
         return callback()
       },
       register(target, component) {
-        registered = { target, component }
+        registered.push({ target, component })
       },
     },
   })
-  assert.equal(injectedSlot, 'plugins.row.config')
-  assert.equal(registered.target.name, 'plugins.row.config')
-  assert.equal(registered.target.key, 'dsh-provider-capabilities#provider-capabilities')
-  assert.equal(typeof registered.component, 'function')
+  assert.equal(requestedNamespace, 'provider-capabilities')
+  assert.deepEqual(injectedSlots, ['plugins.bundle.config', 'plugins.row.config'])
+  assert.equal(registered.length, 2)
+  const bundle = registered.find(entry => entry.target.name === 'plugins.bundle.config')
+  assert.equal(bundle.target.key, 'dsh-provider-capabilities', 'bundle-level card is visible immediately on the Settings tab')
+  assert.equal(registered.find(entry => entry.target.name === 'plugins.row.config').target.key, 'dsh-provider-capabilities#provider-capabilities')
+  assert.equal(typeof bundle.component, 'function')
+  assert.equal(bundle.component, registered.find(entry => entry.target.name === 'plugins.row.config').component)
   for (const control of ["'data-setting': 'strategy'", "'data-setting': 'intervalMinutes'", "'data-action': 'save'", "'data-action': 'reset'"]) {
     assert.ok(source.includes(control), `native form must retain ${control}`)
   }

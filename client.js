@@ -1,18 +1,21 @@
 /**
  * Browser contribution for the native DSH Plugins page.
  *
- * This is not a standalone settings page: it registers inside the native
- * `plugins.row.config` slot, receives the Host-owned ConfigForm from the
- * plugin manager, and only edits the two fields declared by the Host's
- * Schemastery Config. Validation, persistence, revision fencing and restart
- * behavior all remain with DSH's configForms service.
+ * This is not a standalone settings page. The same card is registered directly
+ * in the bundle-level `plugins.bundle.config` slot (the visible Settings tab of
+ * the plugin page) and in the drill-down `plugins.row.config` slot. It reads the
+ * Host-owned ConfigForm through DSH's configForms service and edits only the two
+ * fields declared by the Host's Schemastery Config. Validation, persistence,
+ * revision fencing and restart behavior all remain with DSH.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-provider-capabilities',
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const ROW_KEY = 'dsh-provider-capabilities#provider-capabilities'
+    const BUNDLE_NAME = 'dsh-provider-capabilities'
+    const ROW_KEY = `${BUNDLE_NAME}#provider-capabilities`
+    const SETTINGS_NAMESPACE = 'provider-capabilities'
     const STRATEGIES = [
       ['add', 'add — 追加新模型，不删除 / append only'],
       ['fill', 'fill — 只补缺失字段 / fill gaps only'],
@@ -38,10 +41,12 @@ window.__ModuleLoader__.load({
       color: 'inherit', background: 'var(--dsh-color-bg-button, rgba(127,127,127,.16))',
     }
 
-    function CapabilitySettings(props) {
+    function makeCapabilitySettings(form) {
+      const subscribe = listener => form.subscribe(listener)
+      const getSnapshot = () => form.getSnapshot()
+      return function CapabilitySettings(props) {
       if (props.view === 'summary') return 'DSH 模型发现增强'
-      const form = props.form
-      const snapshot = form?.state
+      const snapshot = React.useSyncExternalStore(subscribe, getSnapshot)
       const saved = snapshot?.value ?? {}
       const savedStrategy = typeof saved.strategy === 'string' ? saved.strategy : 'add'
       const savedInterval = Number.isInteger(saved.intervalMinutes) ? saved.intervalMinutes : 30
@@ -56,7 +61,7 @@ window.__ModuleLoader__.load({
       const parsed = Number(interval)
       const validInterval = /^\d+$/.test(interval.trim()) && Number.isInteger(parsed) && parsed >= 5 && parsed <= 30
       const dirty = strategy !== savedStrategy || parsed !== savedInterval || String(savedInterval) !== interval
-      const writable = Boolean(form && snapshot?.writable && snapshot?.status === 'ready')
+      const writable = Boolean(snapshot?.writable && snapshot?.status === 'ready')
       const disabled = busy || !writable
       const save = async () => {
         if (!form || !validInterval || busy) return
@@ -119,11 +124,21 @@ window.__ModuleLoader__.load({
         notice ? h('div', { key: 'notice', role: 'status', style: hint, 'data-config-notice': 'true' }, notice) : null,
         !snapshot.writable ? h('div', { key: 'readonly', role: 'status', style: hint }, '当前配置为只读，请在可写的 profile 中修改。/ Read-only in this profile.') : null,
       ])
+      }
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'configForms'],
       apply(ctx) {
+        const form = ctx.configForms.get(SETTINGS_NAMESPACE)
+        const CapabilitySettings = makeCapabilitySettings(form)
+        // Bundle-level: visible immediately under the native Settings tab of
+        // this plugin's page, without opening the included component first.
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: BUNDLE_NAME,
+        }, CapabilitySettings))
+        // Row-level drill-down keeps the native component configuration path too.
         ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
           name: 'plugins.row.config',
           key: ROW_KEY,

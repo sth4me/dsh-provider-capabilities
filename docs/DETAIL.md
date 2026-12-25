@@ -25,10 +25,10 @@ export const Config = Schema.object({
 - `intervalMinutes` 只接受 **5–30 的整数**，默认 **30**；4、31、小数、字符串、NaN 都被拒绝（运行时核验错误信息如 `expected number >= 5`、`expected number multiple of 1`）。
 - **`.volatile()` 是设置页可见的必要条件**：DSH `dsh-settings` 的 `volatileForm()` 只保留最近祖先带 volatile 元数据的字段；没有 `.volatile()` 时即使 `Config.listConfigs` 显示 `status:"schema"`，`settings.describe()` 也不会返回该 namespace，`configForms.get()` 永远停在 `loading`。此前 v0.2.x 的原生配置实际不可在 UI 编辑，v0.3.0 修复。
 - **读取当前值**：Cordis 把 volatile 字段包装为带 `.get()` 的活引用。`normalizeOptions()` 同时兼容普通值（单元/直接调用）与 `.get()` 活引用；`apply()` 不再冻结启动时的值，而是每轮 `reconcile` 前重新读取当前策略与周期。保存后即使不重新加载插件也能按新值执行；DSH 重载后新激活同样读取新值。
-- **原生 UI 贡献**：`client.js` 在浏览器通过 `window.__ModuleLoader__` 加载，只依赖 React 与 `slots`；`ctx.slots.inject('plugins.row.config', …)` 以 `dsh-provider-capabilities#provider-capabilities` 注册组件。天然挂在原生 Plugins 页「组件 → 设置」内，不需要侧栏入口或独立页面。
-- **使用 DSH 的 ConfigForm**：页面传入的 `props.form` 是宿主 `ConfigPageForm`，包含 `state`（`status`/`value`/`writable`/`revision`）与 `mutate(ops, expectedRevision)`。组件只做两个控件、禁用非法数值和调用 `set` 路径操作。写入队列、schema 校验、revision 冲突保护、profile 落盘、热更新均由 DSH 负责；组件失败不影响 Host 自动维护。
+- **原生 UI 贡献（v0.3.1 修正层级）**：`client.js` 在浏览器通过 `window.__ModuleLoader__` 加载，只依赖 React 与 `slots`/`configForms`。同一张卡片注册两处：**`plugins.bundle.config` 以包名 `dsh-provider-capabilities` 为 key**，直接显示在原生插件详情默认「设置」标签、组件列表上方；另保留 `plugins.row.config` 的 `dsh-provider-capabilities#provider-capabilities`，进入组件详情仍可用。v0.3.0 只有组件级入口，用户必须在「包含的组件」里再点一次才看到控件，不符合“打开插件设置即可配置”的预期。
+- **使用 DSH 的 ConfigForm**：插件级入口从 `ctx.configForms.get('provider-capabilities')` 取得宿主 `ConfigPageForm`，用 `React.useSyncExternalStore(subscribe, getSnapshot)` 订阅 `state`（`status`/`value`/`writable`/`revision`）；组件级入口共用同一实现。控件只做两个字段、禁用非法数值和调用 `mutate([{op:'set', path:[name], value}], expectedRevision)`。写入队列、schema 校验、revision 冲突保护、profile 落盘、热更新均由 DSH 负责；组件失败不影响 Host 自动维护。
 - 单元测试直接调 `apply(ctx)` 时可用普通对象配置或带 `.get()` 的活引用；正常 DSH 激活时 `config` 由 schema 解析为 volatile 引用。`Config({})` 的原生解析结果必须用 `.get()` 读取默认值。
-- **真实 UI 验证**：在隔离 `DSH_HOME` 用真实当前版本 Web Host 安装本包，用独立无界面浏览器打开原生 Plugins 页面并展开组件，确认表单实际出现与上述控件/保存行为；这不是以 `Config.listConfigs` 代替 UI 验收。详细记录见 [EVIDENCE.md](../EVIDENCE.md)。
+- **真实 UI 验证**：在隔离 `DSH_HOME` 用真实当前版本 Web Host 安装本包，用独立无界面浏览器打开原生 Plugins 页、点开插件卡片后**不点额外标签或组件行**，确认表单直接在默认设置页与组件列表上方出现；再操作控件/保存。不以 `Config.listConfigs` 代替 UI 验收。详细记录见 [EVIDENCE.md](../EVIDENCE.md)。
 
 ## 三种策略
 

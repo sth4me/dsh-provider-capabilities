@@ -4,14 +4,14 @@
 
 **没有独立的模型页、没有自己的供应商入口、不代理请求。** 你继续用 DSH 原生的模型选择器、思考等级下拉、模型编辑器和请求链路；策略与周期在 DSH 原生的插件配置里修改。
 
-- 适用：DSH `>=0.2.3-alpha.4 <0.5.0-0`；自动写回引擎已在 `0.2.3-alpha.4`、`0.3.0-rc.4`、`0.4.0-alpha.1` 三个版本上真实加载并验证，范围内其他版本尚未逐版实测。**v0.3.0 的原生配置表单项（策略、周期、保存）已在 `0.4.0-alpha.1` 的实际 Web UI 中操作验证**；旧版是否同样渲染该表单未逐版复验。`llm-pi-ai` 自定义供应商；OpenAI Chat / OpenAI Responses / Anthropic / Gemini 四种协议。
+- 适用：DSH `>=0.2.3-alpha.4 <0.5.0-0`；自动写回引擎已在 `0.2.3-alpha.4`、`0.3.0-rc.4`、`0.4.0-alpha.1` 三个版本上真实加载并验证，范围内其他版本尚未逐版实测。**v0.3.1 的原生配置表单项（策略、周期、保存）已在 `0.4.0-alpha.1` 的实际 Web UI 中操作验证**；旧版是否同样渲染该表单未逐版复验。`llm-pi-ai` 自定义供应商；OpenAI Chat / OpenAI Responses / Anthropic / Gemini 四种协议。
 - 不适用：代理、OAuth/账号池/额度、非 `llm-pi-ai` 的专属 Provider、按模型名字猜能力、自动写 `maxTokens`。
 
 > 普通用户看「[效果](#效果)」「[立即安装](#立即安装)」「[插件配置](#插件配置dsh-原生)」即可；想贡献代码看「[开发与测试](#开发与测试)」。实现与安全边界详见 [docs/DETAIL.md](docs/DETAIL.md)，实测见 [EVIDENCE.md](EVIDENCE.md)，版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 效果
 
-在 DSH 原生「设置 → 模型 → 添加 → 自定义模型 API」里填好供应商地址、密钥和模型后，插件即可开始工作。**v0.3.0 默认策略 `add`**：启动后立即查询一次，之后默认每 **30 分钟**查询一次上游目录。
+在 DSH 原生「设置 → 模型 → 添加 → 自定义模型 API」里填好供应商地址、密钥和模型后，插件即可开始工作。**v0.3.1 默认策略 `add`**：启动后立即查询一次，之后默认每 **30 分钟**查询一次上游目录。
 
 - **自动新增**：上游目录里有、DSH 配置里还没有的模型 id 会自动追加到该供应商；只带目录明确给出的能力字段；
 - **不自动删除**（默认 `add`）：你手动添加的模型、暂时不在上游目录里的模型都会保留；在 `add` 下被手动移除但上游仍列出的模型，下次发现会再次加入；
@@ -35,26 +35,26 @@
 
 ## 立即安装
 
-发布版本：**v0.3.0**。要求 DSH 满足 `>=0.2.3-alpha.4 <0.5.0-0`（已实测版本见上）；唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，用于原生 `Config` schema，由 pnpm 自动安装），无需用户另装依赖，无安装脚本。
+发布版本：**v0.3.1**。要求 DSH 满足 `>=0.2.3-alpha.4 <0.5.0-0`（已实测版本见上）；唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，用于原生 `Config` schema，由 pnpm 自动安装），无需用户另装依赖，无安装脚本。
 
 ### 给人：DSH 原生界面（推荐）
 
 1. 打开 DSH，进入 **Plugins / 插件** 页面，点 **Add plugin / 添加插件**；
 2. 填入下面的 Git 地址并安装：
    ```text
-   github:sth4me/dsh-provider-capabilities#v0.3.0
+   github:sth4me/dsh-provider-capabilities#v0.3.1
    ```
-3. 安装完成后插件应显示为已启用。要改策略或周期：打开 **Plugins / 插件 → DSH 模型发现增强 → 设置 → 点「包含的组件」里的 DSH 模型发现增强**，即可看到原生配置表单（策略下拉、周期数字输入、保存/还原）。保存后 DSH 校验并立即应用；插件默认 `add`、30 分钟。
+3. 安装完成后插件应显示为已启用。要改策略或周期：打开 **Plugins / 插件 → DSH 模型发现增强**；页面默认的 **设置** 标签里就直接显示原生配置卡片（策略下拉、周期数字输入、保存/还原），**不用再点「包含的组件」**。保存后 DSH 校验并立即应用；插件默认 `add`、30 分钟。
 4. 打开 **设置 → 模型**，已有自定义供应商会在下一次自动发现后新增/补全，也可重新拉取并保存。无需另开设置页面，不要手改 profile 配置。
 
-> 想去掉版本锁定、跟 `main` 最新版：用 `github:sth4me/dsh-provider-capabilities`（不加 `#v0.3.0`）。
+> 想去掉版本锁定、跟 `main` 最新版：用 `github:sth4me/dsh-provider-capabilities`（不加 `#v0.3.1`）。
 
 ### 给人：命令行
 
 已经装了 `dsh` CLI（`dsh` 在 `PATH` 中）且 `pnpm` 可用时，复制执行：
 
 ```powershell
-dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.0"
+dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.1"
 ```
 
 - 把 `desktop` 换成你要安装的 profile 名（桌面版通常就是 `desktop`）；
@@ -76,14 +76,14 @@ dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.0
 2. **首选：DSH 的 `plugin_manager` 工具**（若会话有该工具且权限允许改变 profile，且版本满足上述范围）：
    - 调用：
      ```json
-     { "action": "install_bundle", "target": "github:sth4me/dsh-provider-capabilities#v0.3.0" }
+     { "action": "install_bundle", "target": "github:sth4me/dsh-provider-capabilities#v0.3.1" }
      ```
    - 读取 `application` / `enabled` / `warnings` / `stage`。成功应为已启用并已应用；若要求重启或失败，不要谎报成功。本包无安装脚本、无待批准的构建脚本；唯一依赖 `@deepseek-ai/schemastery` 由 DSH 的 pnpm 正常安装。
    - 用 `list_plugins` 确认存在 `moduleName = "dsh-provider-capabilities"`、`enabled = true`、`fiberPhase = "active"`。仅“安装命令退出 0”不等于运行中。
     - 若会话有 `cordis_inspect`，可读 `Config.listConfigs`（`name: dsh-provider-capabilities`）：状态应为 `schema`，默认 `strategy: "add"`、`intervalMinutes: 30`，范围 5–30。**注意：这只证明 Host 能解析 schema，不等于 UI 已显示配置项。** 在 `0.4.0-alpha.1` 上还应确认包内有 `client.js` 且客户端插件已加载；最终 UI 验收路径见下面的「插件配置」一节。**不要修改用户的配置值**，只报告。
 3. **备选：命令行 agent**，只在确有 `dsh` CLI 且能安全操作目标 profile 时：
    ```powershell
-   dsh plugin --profile <profile> add "github:sth4me/dsh-provider-capabilities#v0.3.0"
+   dsh plugin --profile <profile> add "github:sth4me/dsh-provider-capabilities#v0.3.1"
    ```
    对 `desktop` profile：DSH 必须已完全退出（不要擅自结束用户进程；用户不配合就让他在 Plugins → Add plugin 界面粘贴 Git 地址）。命令成功后重新打开 DSH。
 4. **验收（插件 active 后，首查约 1–2 秒 + 上游目录响应时间）**：
@@ -98,9 +98,9 @@ dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.0
 
 ## 插件配置（DSH 原生）
 
-插件导出标准 `Config = Schema.object(...)`，两个字段都按 DSH 原生热配置要求声明为 `.volatile()`；DSH 的 settings 服务才会把它们投影成可写的原生配置。包内一个很小的 `client.js` 只注册到原生 `plugins.row.config` 槽位，用 DSH 提供的 `ConfigForm` 画两个控件并提交修改——**没有独立设置页，也不直接写 profile 文件**。
+插件导出标准 `Config = Schema.object(...)`，两个字段都按 DSH 原生热配置要求声明为 `.volatile()`；DSH 的 settings 服务才会把它们投影成可写的原生配置。包内一个很小的 `client.js` 把同一张配置卡片注册到原生 **插件级 `plugins.bundle.config` 槽位**（打开插件页的「设置」即见），同时保留组件级 `plugins.row.config` 入口。控件使用 DSH 提供的 `ConfigForm` 提交修改——**没有独立设置页，也不直接写 profile 文件**。
 
-**在 `0.4.0-alpha.1` 中怎么找到：** 侧栏 **Plugins / 插件 → DSH 模型发现增强 → 设置 → 点「包含的组件」里的 DSH 模型发现增强**。会看到「策略 / Strategy」下拉框、「检查周期 / Refresh interval」数字输入（min 5、max 30、step 1）及保存/还原按钮。保存时 DSH 校验 schema 并原子写入原生配置；`strategy` 或 `intervalMinutes` 变化无需重启。配置值省略时用默认：
+**在 `0.4.0-alpha.1` 中怎么找到：** 侧栏 **Plugins / 插件 → DSH 模型发现增强**，就在页面默认 **设置** 标签里、组件列表上方。会直接看到「策略 / Strategy」下拉框、「检查周期 / Refresh interval」数字输入（min 5、max 30、step 1）及保存/还原按钮；无需展开「包含的组件」。保存时 DSH 校验 schema 并原子写入原生配置；`strategy` 或 `intervalMinutes` 变化无需重启。配置值省略时用默认：
 
 ```json
 { "strategy": "add", "intervalMinutes": 30 }
@@ -117,7 +117,7 @@ dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.3.0
 - `mirror` 是明确的破坏性 opt-in：它不只删除插件加过的模型，也会删除你手动添加且上游目录不返回的模型；仅在上游目录**成功返回且非空**时执行，错误/超时/无效 JSON/空目录都不删。默认 `add` 不会删除任何模型。
 - `add` / `mirror` 下你手动移除某个模型，但上游仍列出它时，后续发现会再次加回；不想它再回来可临时/长期切回 `fill`。
 - 升级自 v0.1.0 的用户注意：**默认策略从“只补字段”变为 `add`**，因此上游新增模型会自动出现；想保持旧行为请在配置里选 `fill`。
-- **已实测的界面行为（`0.4.0-alpha.1`）**：正常显示默认 `add` / `30`；输入 `4` 时 Save 禁用并显示 5–30 整数提示；切到 `fill` / `15` 后保存，DSH 回执接受、控件更新且 profile 记录 `strategy: fill`、`intervalMinutes: 15`；再改回 `add` / `30` 保存同样成功。`Config.listConfigs` 返回 schema 只是必要前提，不能替代这项真实 UI 与落盘验证。
+- **已实测的界面行为（v0.3.1，`0.4.0-alpha.1`）**：打开插件卡片后**仅切到原生设置主页、不点标签也不点组件行**，配置卡片就直接可见并在「包含的组件」上方；默认 `add` / `30`。输入 `4` 时 Save 禁用并显示 5–30 整数提示；切到 `fill` / `15` 后保存，DSH 回执接受、控件更新且隔离 profile 记录 `strategy: fill`、`intervalMinutes: 15`；再改回 `add` / `30` 保存同样成功，页面无错误。`Config.listConfigs` 返回 schema 只是必要前提，不能替代这项真实 UI 与落盘验证。
 
 ## 工作原理
 
