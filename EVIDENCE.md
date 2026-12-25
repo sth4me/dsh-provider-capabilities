@@ -2,7 +2,7 @@
 
 本文件区分**自动化测试**、**真实 DSH 集成检查**与验证边界。记录只描述可复现的受测环境类型和结果，不包含任何用户实例的 provider 名称、地址、模型清单或配置状态。
 
-## 自动化测试（v0.2.2）
+## 自动化测试（v0.2.3）
 
 命令：`npm test`（即 `node --test test/capabilities.test.mjs test/plugin.test.mjs`）→ **30 项通过、0 失败**（Node v24.18.0；唯一运行时依赖 `@deepseek-ai/schemastery@3.20.2-alpha.3` 同时供测试加载 `Config`）。
 
@@ -23,9 +23,9 @@
 
 这些测试验证插件自身逻辑与边界，不等同于对真实计费上游的端到端验收。
 
-## 真实 DSH `0.4.0-alpha.1` 集成检查
+## 真实 DSH 集成检查
 
-- `cordis_inspect` 调用 Host `Runtime.getVersion` 返回 `{"version":"0.4.0-alpha.1"}`；该值用作 `engines.dsh` 的下界。
+- 当前运行实例中，`cordis_inspect` 调用 Host `Runtime.getVersion` 返回 `{"version":"0.4.0-alpha.1"}`。
 - 受测 profile 通过 DSH 插件管理器重载包后：插件行 `moduleName=dsh-provider-capabilities`、`enabled=true`、`fiberPhase=active`；`set_bundle` 返回 `application:"applied"`、无警告。
 - 通过只读 `cordis_inspect → Config.listConfigs` 读取该插件条目：`status:"schema"`，证明原生 `Config` 被 Host 加载，不仅是离线导入。
 - 无显式配置时按默认 `add/30` 启动并完成首查；当受测目录没有配置外的新 id 时，多次观察后配置保持稳定、无多余写入。此结果只说明该次幂等场景，不代表真实环境发生过自动新增或删除。
@@ -33,9 +33,28 @@
 
 ### 版本范围依据
 
-- DSH 官方 `dsh-version.md` 要求用 SemVer 范围声明已支持的 DSH 版本，并把当前运行版本连同预发布后缀作为下界。因此本包声明 `engines.dsh = ^0.4.0-alpha.1`，而不再声明精确 `0.4.0-alpha.1`。
-- DSH 运行时 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility()` 使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`。直接调用受测运行时的这个函数验证：精确 `0.4.0-alpha.1` 只接受同字符串；`^0.4.0-alpha.1` 接受 `0.4.0-alpha.1`、`0.4.0-alpha.2`、`0.4.0-beta.1`、`0.4.0-rc.1`、`0.4.0`、`0.4.1`，并拒绝 `0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.5.0-alpha.1`。
-- 真实执行验证仅在 `0.4.0-alpha.1` 完成；范围用于表达预期兼容边界，不代表其他版本已完成运行验收。
+**方法**：从 npm 将公开历史版本分别安装到新的隔离目录；每个待测版本使用独立临时 `DSH_HOME`、自己的 CLI 安装同一份临时探测包（仅将测试清单的 `engines.dsh` 改为 `*` 以允许旧版加载，插件运行代码相同）。启动该版本真实的 `web` Host，只连接受控的合成模型目录端点；它返回一个虚构模型并明确给出名称、上下文、`reasoning_levels` 与 `modalities.input`。随后读取该版本自己的 profile 配置，确认是否实际出现插件可写的字段。每个成功样本启动一次、只发出一次目录 GET；未向任何真实模型上游发请求。
+
+**真实端到端结果**：
+
+| DSH 版本（公开 npm 包） | Host 启动 | 加载插件/请求目录 | 原生配置写回 | 结论 |
+| --- | --- | --- | --- | --- |
+| `0.4.0-alpha.1` | 是 | 是 | 是；另在正常使用 profile 中由原生 `Config.listConfigs` 读到 `schema` | 通过，当前基线 |
+| `0.3.0-rc.4` | 是 | 是（隔离实验 1 次 GET） | 是：写回 `name`、`contextWindow`、`input:[text,image]`、`reasoningEfforts:{low,high,max}` | 通过 |
+| `0.2.3-alpha.4` | 是 | 是（隔离实验 1 次 GET） | 是：同一组合成字段全部由旧版配置编辑器写回 | 通过，最早验证成功的样本 |
+| `0.2.2-alpha.2` | 是 | 请求目录 | 否，配置保持原始手填模型 | 该版本未通过 |
+| `0.2.1-rc.1` | 是 | 请求目录 | 否 | 该版本未通过 |
+| `0.2.1-alpha.5` | 是 | 是 | 否；临时诊断记录到原生 `configEditor.edit()` → `recompose` 抛 `profile reload requires the root Include entry`，重试仍同错 | 该版本未通过 |
+| `0.2.2-rc.3` | 是 | 未观察到插件请求 | 未见配置变化 | 隔离运行不可判定，不据此断言支持或不支持 |
+| `0.2.3-alpha.1` | CLI 无法启动 | 未进入 Host | 不适用 | 隔离安装解析到的 `@deepseek-ai/cordis-plugin-loader@1.1.0` 不提供该包导入的 `EntryValidationError`；属于旧发布包运行环境问题，不能据此判定插件兼容性 |
+
+**声明**：`engines.dsh = >=0.2.3-alpha.4 <0.5.0-0`。下界取最早完整验证成功的 `0.2.3-alpha.4`；上界排除未验证的 `0.5+`。没有逐版测试全部历史与范围内的版本，因此不称“所有更早版本都不支持”，也不把范围当成每个中间版本均已验收。
+
+**DSH 判定函数核验**：`@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility()` 使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`。直接调用 `0.4.0-alpha.1` 的该函数验证新范围：接受 `0.2.3-alpha.4`、`0.2.3`、`0.3.0-alpha.1`、`0.3.0-rc.4`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.1`；拒绝 `0.2.1-alpha.5`、`0.2.1-rc.1`、`0.2.2-alpha.2`、`0.2.2-rc.3`、`0.2.3-alpha.1` 与 `0.5.0-alpha.1`。旧版 `^0.4.0-alpha.1` 与精确 `0.4.0-alpha.1` 会拒绝已通过真实写回的 `0.2.3-alpha.4`、`0.3.0-rc.4`，因此已弃用。
+
+**旧版安装器核验**：将最终声明（版本 `0.2.3`、`engines.dsh: >=0.2.3-alpha.4 <0.5.0-0`）的包交给最早验证通过的 `0.2.3-alpha.4` CLI 在另一个隔离 `DSH_HOME` 中安装：退出 0，bundle 自动进入 `dsh.profile.bundles`；旧版安装器也接受该范围。
+
+以上旧版实验全部在临时目录进行，测试结束后不作为用户配置交付；临时探测包、profile 与注入的诊断标记不进入发布包。
 
 ## 安装与打包检查
 
@@ -47,4 +66,4 @@
 ## 发布前审查
 
 - 独立只读审查覆盖配置 schema、三策略数据安全、周期/缓存、并发/取消、打包和文档一致性；发现的问题均在发布前关闭。
-- `v0.2.2` 只修正 `engines.dsh` 兼容性声明与相关文档；运行逻辑、默认值、权限范围不变。
+- `v0.2.3` 只按旧版端到端结果修正 `engines.dsh` 与相关文档；运行逻辑、默认值、权限范围不变。

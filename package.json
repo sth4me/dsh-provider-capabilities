@@ -1,6 +1,6 @@
 {
   "name": "dsh-provider-capabilities",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "description": "增强 DSH 原生模型发现：为原生添加的自定义模型供应商读取上游模型目录，按原生插件配置自动新增模型或完整镜像，并只补缺失的思考等级、输入类型、上下文窗口与显示名；不接管原生界面与请求链路。",
   "license": "MIT",
@@ -22,7 +22,7 @@
     "model-discovery"
   ],
   "engines": {
-    "dsh": "^0.4.0-alpha.1"
+    "dsh": ">=0.2.3-alpha.4 <0.5.0-0"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.2-alpha.3"

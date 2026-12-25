@@ -113,7 +113,11 @@ export const Config = Schema.object({
 
 激活代码运行在 DSH HMR 的 AsyncLocalStorage 事务里，Node 会把该上下文传播给激活内创建的定时器；定时回调中直接 `configEditor.edit()` 会被判 `HMR transactions cannot be nested`。`runOutsideHmrContext()` 在检测到 `hmr.executing.getStore()` 非空时以 `executing.run(undefined, callback)` 清旧标记；实际写入仍进入 HMR 自己的排他事务。`executing` 是当前版本私有字段，已在 `0.4.0-alpha.1` 源码核实并实测；若未来改名，插件只记错误类名重试、不损坏配置。
 
-`engines.dsh` 按 DSH 官方 `dsh-version.md` 指南声明为 `^0.4.0-alpha.1`：以通过 `Runtime.getVersion` 读取的受测运行版本作为下界，保留预发布后缀。DSH 的兼容判定使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`，因此该范围接受同一 `0.4` 版本线的后续预发布、候选版、正式版与补丁版，排除 `0.3.x` 与 `0.5+`。已实测基线只有 `0.4.0-alpha.1`；范围是兼容性声明，不是对所有未来版本的逐版认证。精确写 `0.4.0-alpha.1` 会拒绝紧接的预发布/补丁版本，不符合官方范围用法，也不应作为兼容性实现机制。
+`engines.dsh` 声明为 `>=0.2.3-alpha.4 <0.5.0-0`。下界不是从当前版本倒推，而是从 npm 安装多个历史版本做真实旧版端到端测试得到：`0.2.3-alpha.4`、`0.3.0-rc.4`、`0.4.0-alpha.1` 均在各自版本的原生 Web Host 中加载本插件，使用隔离 profile 和合成目录端点的自定义供应商，经旧版配置编辑器写回 `reasoningEfforts`、`input`、`name`、`contextWindow`。更早的 `0.2.1-alpha.5` 能加载并请求目录，但旧版 `configEditor.edit()` 在 `recompose` 报 `profile reload requires the root Include entry`，无法写回；`0.2.1-rc.1`、`0.2.2-alpha.2` 同样未写回。`0.2.3-alpha.1` 的发布包在隔离安装后因 `cordis-plugin-loader` 缺少导出而 CLI 无法启动；`0.2.2-rc.3` 未观察到插件加载，不能据此判定兼容或不兼容。未测试所有历史版本，因此下界取最早完整验证成功的 `0.2.3-alpha.4`。
+
+DSH 的兼容判定使用 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })`。直接调用 `0.4.0-alpha.1` 的 `evaluatePluginCompatibility()` 核验：该范围接受 `0.2.3-alpha.4`、`0.2.3`、`0.3.0-alpha.1`、`0.3.0-rc.4`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.1`，拒绝 `0.2.1-alpha.5`、`0.2.2-alpha.2`、`0.2.3-alpha.1` 与 `0.5.0-alpha.1`。已实测版本有三个代表点，其他同范围版本未逐版运行；范围是兼容性声明，不是全部版本的认证。
+
+HMR 上下文逃逸从 `0.2.3-alpha.4` 到 `0.4.0-alpha.1` 实测有效。若更后续版本改变该私有实现或 `configEditor`/凭据接口，插件的异常处理会保留原配置并只写安全分类告警，不保证自动写入仍成功；这类破坏性变化需要按新版本适配并收窄或更新范围。
 
 ## 安全与不做
 
