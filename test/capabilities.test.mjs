@@ -5,20 +5,20 @@ import * as core from '../lib/capabilities.js'
 
 const profile = (overrides = {}) => ({
   api: 'openai-completions',
-  baseURL: 'http://127.0.0.1:3425/v1',
-  apiKeyEnv: 'MAGPIE_API_KEY',
-  models: [{ id: 'opencode-go/deepseek-v4.1-flash' }],
+  baseURL: 'http://gateway.test/v1',
+  apiKeyEnv: 'GATEWAY_API_KEY',
+  models: [{ id: 'acme/vision-reasoner' }],
   ...overrides,
 })
 
-test('magpie 方言：读取 reasoning_levels / modalities / 容量，只产出正档', () => {
+test('兼容网关方言：读取 reasoning_levels / modalities / 容量，只产出正档', () => {
   const catalog = core.parseCatalog({
     object: 'list',
     data: [
       {
-        id: 'opencode-go/deepseek-v4.1-flash',
+        id: 'acme/vision-reasoner',
         object: 'model',
-        display_name: 'DeepSeek V4.1 Flash',
+        display_name: 'Acme Vision Reasoner',
         context_window: 1_048_576,
         max_output_tokens: 393_216,
         reasoning: true,
@@ -26,8 +26,8 @@ test('magpie 方言：读取 reasoning_levels / modalities / 容量，只产出�
         modalities: { input: ['text', 'image', 'pdf', 'video'], output: ['text'] },
       },
       {
-        id: 'auto/glm-5.4',
-        display_name: 'GLM 5.4',
+        id: 'beta/compact-pro',
+        display_name: 'Beta Compact Pro',
         context_window: 1_000_000,
         max_output_tokens: 131_072,
         reasoning: true,
@@ -37,13 +37,13 @@ test('magpie 方言：读取 reasoning_levels / modalities / 容量，只产出�
       },
     ],
   })
-  const one = catalog.get('opencode-go/deepseek-v4.1-flash')
-  assert.equal(one.name, 'DeepSeek V4.1 Flash')
+  const one = catalog.get('acme/vision-reasoner')
+  assert.equal(one.name, 'Acme Vision Reasoner')
   assert.equal(one.contextWindow, 1_048_576)
   assert.equal('maxTokens' in one, false, 'output limit is never harvested as descriptive metadata')
   assert.deepEqual(one.reasoningEfforts, { low: 'low', high: 'high', max: 'max' })
   assert.deepEqual(one.input, ['text', 'image'])
-  const two = catalog.get('auto/glm-5.4')
+  const two = catalog.get('beta/compact-pro')
   assert.deepEqual(two.reasoningEfforts, { low: 'low', high: 'high' })
   assert.deepEqual(two.input, ['text', 'image'])
 })
@@ -201,7 +201,7 @@ test('只有显式 api + baseURL + 非空 models 才视为可发现自定义供�
 })
 
 test('目录地址遵循四种协议的路径规则', () => {
-  assert.equal(core.listingUrl(profile()), 'http://127.0.0.1:3425/v1/models')
+  assert.equal(core.listingUrl(profile()), 'http://gateway.test/v1/models')
   assert.equal(core.listingUrl(profile({ baseURL: 'https://example.test/v1///' })), 'https://example.test/v1/models')
   assert.equal(core.listingUrl(profile({ api: 'openai-responses', baseURL: 'https://example.test/v1/' })), 'https://example.test/v1/models')
   assert.equal(core.listingUrl(profile({ api: 'anthropic-messages', baseURL: 'https://api.example.test' })), 'https://api.example.test/v1/models?limit=1000')

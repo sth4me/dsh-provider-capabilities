@@ -1,6 +1,6 @@
-# dsh-provider-capabilities
+# DSH 模型发现增强（dsh-provider-capabilities）
 
-给 DeepSeek Harness（DSH）用的**原生模型能力与目录维护插件**：你在 DSH 原生「模型」设置里添加自定义模型供应商后，插件读取该供应商公布的模型目录，按**原生插件配置**自动新增新模型、完整镜像或只补字段，并补齐思考等级、输入类型、上下文窗口与显示名。
+**增强 DSH 自身模型发现能力的插件。** 你在 DSH 原生「模型」设置里添加自定义模型供应商后，它在原生发现的基础上读取该供应商公布的模型目录，按**原生插件配置**自动新增新模型、完整镜像或只补字段，并补齐思考等级、输入类型、上下文窗口与显示名。
 
 **没有独立的模型页、没有自己的供应商入口、不代理请求。** 你继续用 DSH 原生的模型选择器、思考等级下拉、模型编辑器和请求链路；策略与周期在 DSH 原生的插件配置里修改。
 
@@ -11,7 +11,7 @@
 
 ## 效果
 
-在 DSH 原生「设置 → 模型 → 添加 → 自定义模型 API」里填好供应商地址、密钥和模型后，插件即可开始工作。**v0.2.0 默认策略 `add`**：启动后立即查询一次，之后默认每 **30 分钟**查询一次上游目录。
+在 DSH 原生「设置 → 模型 → 添加 → 自定义模型 API」里填好供应商地址、密钥和模型后，插件即可开始工作。**v0.2.1 默认策略 `add`**：启动后立即查询一次，之后默认每 **30 分钟**查询一次上游目录。
 
 - **自动新增**：上游目录里有、DSH 配置里还没有的模型 id 会自动追加到该供应商；只带目录明确给出的能力字段；
 - **不自动删除**（默认 `add`）：你手动添加的模型、暂时不在上游目录里的模型都会保留；在 `add` 下被手动移除但上游仍列出的模型，下次发现会再次加入；
@@ -21,41 +21,39 @@
 - 你手改过的任何字段一律保留，**只补空白**；上游没有明确公布的字段不猜，不写 `none/off`；
 - 可选策略 `fill`（旧版只补字段）和 `mirror`（按上游目录新增并删除，风险最高，详见下文）。
 
-本机在原生 `magpie` 供应商（51 个模型）上的运行时/配置实测：真实 `reasoningEfforts` 块 **45** 个、`input` 块 **51** 个、`off` 档 **0** 个；原生 `llm` 解析结果如下：
+对已有模型的补全结果取决于上游实际返回。例如上游明确给出 `reasoning_levels: ["none","low","high","max"]` 与图像输入时，DSH 原生解析结果会类似：
 
 ```text
-opencode-go/deepseek-v4.1-flash
+某个上游模型
   inputModalities: ["text", "image"]
   context.contextWindow: 1000000
   reasoning.efforts: [low, high, max]
   reasoning.defaultEffort: 未设置  ← 原生选择器保留 Default
-opencode-go/mimo-v2.6-flash
-  reasoning: 未提供               ← 上游没有正档，不瞎猜
+某个只声明 reasoning: true 的模型
+  reasoning: 未提供               ← 上游没有正档清单，不猜测
 ```
-
-> v0.1.0 时本机 89 个模型、58 个档位块、69 个模态块的更早记录保留在 [EVIDENCE.md](EVIDENCE.md)；之后原生配置已由 DSH 重新拉取/精简为当前 51 个模型，v0.2.0 默认 `add` 重载后确认与上游 51 个 id 一致且配置稳定。
 
 ## 立即安装
 
-发布版本：**v0.2.0**。要求 DSH `0.4.0-alpha.1`；唯一运行时依赖是 DSH 同款官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，用于原生 `Config` schema，由 pnpm 自动安装），无需用户另装依赖，无安装脚本。
+发布版本：**v0.2.1**。要求 DSH `0.4.0-alpha.1`；唯一运行时依赖是 DSH 同款官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，用于原生 `Config` schema，由 pnpm 自动安装），无需用户另装依赖，无安装脚本。
 
 ### 给人：DSH 原生界面（推荐）
 
 1. 打开 DSH，进入 **Plugins / 插件** 页面，点 **Add plugin / 添加插件**；
 2. 填入下面的 Git 地址并安装：
    ```text
-   github:sth4me/dsh-provider-capabilities#v0.2.0
+   github:sth4me/dsh-provider-capabilities#v0.2.1
    ```
 3. 安装完成后插件应显示为已启用；打开 **设置 → 模型**，已有自定义供应商会在下一次自动发现后新增/补全，也可重新拉取并保存。插件默认 `add`、30 分钟；需要旧版行为或完整镜像，到 **Plugins / 插件** 里该插件的原生配置中修改策略/周期。
 
-> 想去掉版本锁定、跟 `main` 最新版：用 `github:sth4me/dsh-provider-capabilities`（不加 `#v0.2.0`）。
+> 想去掉版本锁定、跟 `main` 最新版：用 `github:sth4me/dsh-provider-capabilities`（不加 `#v0.2.1`）。
 
 ### 给人：命令行
 
 已经装了 `dsh` CLI（`dsh` 在 `PATH` 中）且 `pnpm` 可用时，复制执行：
 
 ```powershell
-dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.2.0"
+dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.2.1"
 ```
 
 - 把 `desktop` 换成你要安装的 profile 名（桌面版通常就是 `desktop`）；
@@ -77,14 +75,14 @@ dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.2.0
 2. **首选：DSH 的 `plugin_manager` 工具**（若会话有该工具且权限允许改变 profile；需要 DSH 恰好为 `0.4.0-alpha.1`）：
    - 调用：
      ```json
-     { "action": "install_bundle", "target": "github:sth4me/dsh-provider-capabilities#v0.2.0" }
+     { "action": "install_bundle", "target": "github:sth4me/dsh-provider-capabilities#v0.2.1" }
      ```
    - 读取 `application` / `enabled` / `warnings` / `stage`。成功应为已启用并已应用；若要求重启或失败，不要谎报成功。本包无安装脚本、无待批准的构建脚本；唯一依赖 `@deepseek-ai/schemastery` 由 DSH 的 pnpm 正常安装。
    - 用 `list_plugins` 确认存在 `moduleName = "dsh-provider-capabilities"`、`enabled = true`、`fiberPhase = "active"`。仅“安装命令退出 0”不等于运行中。
    - 若会话有 `cordis_inspect`，可读 `Config.listConfigs`（`name: dsh-provider-capabilities`）：状态应为 `schema`，默认 `strategy: "add"`、`intervalMinutes: 30`，范围 5–30。**不要修改用户的配置值**，只报告。
 3. **备选：命令行 agent**，只在确有 `dsh` CLI 且能安全操作目标 profile 时：
    ```powershell
-   dsh plugin --profile <profile> add "github:sth4me/dsh-provider-capabilities#v0.2.0"
+   dsh plugin --profile <profile> add "github:sth4me/dsh-provider-capabilities#v0.2.1"
    ```
    对 `desktop` profile：DSH 必须已完全退出（不要擅自结束用户进程；用户不配合就让他在 Plugins → Add plugin 界面粘贴 Git 地址）。命令成功后重新打开 DSH。
 4. **验收（插件 active 后，首查约 1–2 秒 + 上游目录响应时间）**：
@@ -99,7 +97,7 @@ dsh plugin --profile desktop add "github:sth4me/dsh-provider-capabilities#v0.2.0
 
 ## 插件配置（DSH 原生）
 
-插件导出标准 `Config = Schema.object(...)`，DSH `0.4.0-alpha.1` 的 Plugins 页面会读取为原生配置 schema（本机运行时 `Config.listConfigs` 状态 `schema`）。在侧栏 **Plugins / 插件** 的该插件配置里修改，保存后 DSH 按新配置重载插件；无需另装设置页、不要手改 profile 文件。配置值省略时用默认：
+插件导出标准 `Config = Schema.object(...)`，DSH `0.4.0-alpha.1` 的 Plugins 页面会读取为原生配置 schema（DSH 原生运行时 `Config.listConfigs` 可读到 `schema` 状态）。在侧栏 **Plugins / 插件** 的该插件配置里修改，保存后 DSH 按新配置重载插件；无需另装设置页、不要手改 profile 文件。配置值省略时用默认：
 
 ```json
 { "strategy": "add", "intervalMinutes": 30 }
@@ -145,12 +143,12 @@ DSH 校验并热重载 → 原生模型列表、思考下拉（Default 保留）
 
 | 模型字段 | 上游证据（示例） | 写入规则 |
 | --- | --- | --- |
-| `reasoningEfforts` | magpie `reasoning_levels`；OpenRouter 风格 `supported_parameters` 仅表示支持推理参数时**不写**，需明确档位列表 | 只写明确支持的正档，键值同名；不写 `off/none` |
+| `reasoningEfforts` | 兼容网关的 `reasoning_levels`；OpenRouter 风格 `supported_parameters` 仅表示支持推理参数时**不写**，需明确档位列表 | 只写明确支持的正档，键值同名；不写 `off/none` |
 | `input` | `modalities.input`、`architecture.input_modalities`、`input_modalities`、`capabilities.vision` 等 | 只写 DSH 支持的 `text` / `image` |
 | `contextWindow` | `context_window`、`context_length`、`max_input_tokens`、`inputTokenLimit`、`limit.context` 等 | 正的**安全整数**；小数不截断、跳过 |
 | `name` | `display_name`、`displayName`、`title` 等 | 缺失或空时 |
 
-支持 magpie、OpenRouter 风格聚合网关、Anthropic `/v1/models`、Gemini `models` 等方言及 `{models:{id:{...}}}` 映射；映射只接受对象值，标量/null/数组等异常条目忽略（例如 `{models:{"error":"quota exceeded"}}` 会被视为空目录，`add`/`mirror` 不写配置、不删模型）。新追加的模型只由目录的 `id` 与上述字段构成，**不包含 `maxTokens`**。
+支持兼容网关自定义方言（如 `reasoning_levels`、`modalities`）、OpenRouter 风格聚合网关、Anthropic `/v1/models`、Gemini `models` 等及 `{models:{id:{...}}}` 映射；映射只接受对象值，标量/null/数组等异常条目忽略（例如 `{models:{"error":"quota exceeded"}}` 会被视为空目录，`add`/`mirror` 不写配置、不删模型）。新追加的模型只由目录的 `id` 与上述字段构成，**不包含 `maxTokens`**。
 
 **明确不做**：只有 `reasoning: true` 没有清单时不造档；上游标了 `supported/enabled/available: false` 不写；不按模型名猜视觉；不写 `audio/video/pdf`、`off`、`maxTokens`；同一 id 重复出现时标量取首条、`input`/正档取并集。
 

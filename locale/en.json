@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Provider Capability Discovery",
-    "description": "After you add or pull a custom provider in DSH's native Models settings, this plugin reads its model listing and, according to native plugin configuration, can append new models, mirror the listing, or only fill absent fields such as reasoning efforts, input types, context window and display name. The default appends only, never deletes, and refreshes every 30 minutes; existing values win, maxTokens is never written, and traffic is not proxied."
+    "title": "DSH Model Discovery Enhanced",
+    "description": "Strengthens DSH's own model discovery: after you add or pull a custom provider in native Models settings, this plugin reads its model listing and, according to native plugin configuration, can append new models, mirror the listing, or only fill absent fields such as reasoning efforts, input types, context window and display name. The default appends only, never deletes, and refreshes every 30 minutes; existing values win, maxTokens is never written, and traffic is not proxied."
   }
 }

@@ -1,10 +1,17 @@
 # Changelog
 
+## 0.2.1 — 2026-12-25
+
+### 展示与文档
+
+- 插件中文展示名改为 **DSH 模型发现增强**，英文展示名改为 **DSH Model Discovery Enhanced**；包名、bundle 标识和功能不变。
+- 同步更新 README、实现说明、验证记录、更新日志与本地化文案；示例与测试夹具只使用通用或保留域名和合成数据。
+
 ## 0.2.0 — 2026-12-24
 
 ### 新增：原生插件配置与自动模型目录维护
 
-- 导出 DSH 原生 `Config = Schema.object(...)`（运行时 `Config.listConfigs` 已读到 `status: "schema"`）：
+- 导出 DSH 原生 `Config = Schema.object(...)`（运行时 `Config.listConfigs` 可读到 `status: "schema"`）：
   - `strategy`: `fill` / `add` / `mirror`，默认 **`add`**；
   - `intervalMinutes`: **5–30 的整数**，默认 **30**；不合法值由 schema 拒绝。
 - **`add`（默认）**：首次约 1.2 秒后立即读取上游目录，之后每 `intervalMinutes` 分钟重读；自动追加配置中不存在的上游模型 id 并补齐其能力字段；永不自动删除；手动/已有模型与值保留。新增条目只由目录字段构成，不含 `maxTokens`。
@@ -17,7 +24,7 @@
 ### 验证
 
 - 自动化测试由 24 增至 **30 项全部通过**：21 项纯函数（新增 fill/add/mirror 纯同步语义）、9 项运行时（新增原生 Config 默认/5–30 整数/非法值拒绝、add 周期与重键、mirror 仅成功非空才增删/失败保留/恢复收敛）。
-- 真实 DSH `0.4.0-alpha.1` 重载最终代码后插件仍 `active`；`Config.listConfigs` 读取到 schema；本机 magpie 当前 51 个模型与上游 51 个 id 一致，默认 `add` 首查后配置未改写（mtime 17:03:48 稳定，`reasoningEfforts` 45、`input` 51、`off` 0）。详见 [EVIDENCE.md](EVIDENCE.md)。
+- 受测 DSH `0.4.0-alpha.1` 重载后插件为 `active`，原生 `Config.listConfigs` 返回 `schema`；默认 `add` 首查后配置保持稳定。详见 [EVIDENCE.md](EVIDENCE.md)。
 
 ## 0.1.0 — 2026-12-24
 
@@ -26,19 +33,19 @@
 ### 功能
 
 - 无界面 Host-only DSH bundle，**精确限定 DSH `0.4.0-alpha.1`**。
-- 观察原生 `llm-pi-ai` 手写自定义供应商（`api + baseURL + models`），从上游模型目录自动补全缺失的 `reasoningEfforts`、`input`、`contextWindow` 与显示名；支持 magpie、OpenRouter 风格、Anthropic、Gemini 常见目录方言及 `{models:{id:{...}}}` 映射。
+- 观察原生 `llm-pi-ai` 手写自定义供应商（`api + baseURL + models`），从上游模型目录自动补全缺失的 `reasoningEfforts`、`input`、`contextWindow` 与显示名；支持兼容网关自定义方言（如 `reasoning_levels`、`modalities`）、OpenRouter 风格、Anthropic、Gemini 常见目录方言及 `{models:{id:{...}}}` 映射。
 - 只补缺失、不覆盖已有值；不猜档位（只有 `reasoning:true` 无清单、或标了 `supported/enabled/available:false` 的一律不写）；不写 `none/off`，保留原生 `Default`。
 - **不自动写 `maxTokens`**：DSH 会将其作为真实请求的默认输出上限，而非纯说明元数据。
 - 正常关闭/重载即中止在途请求并阻止过期写回；缓存按指纹保存并清理离场项，补齐或确认无可补字段后停止定时联网，不再每 5 分钟重复带凭据请求。
 
 ### 安全加固
 
-- 凭据按 DSH 原生 `normalizeApiKey` 规则校验（trim、可打印 ASCII）；已声明 `apiKeyEnv` 缺失/非法时本轮不联网。
+- 凭据按 DSH 原生 `normalizeApiKey` 规则校验（trim、可打印 ASCII）；已声明凭据引用缺失/非法时本轮不联网。
 - 不记录原始 fetch/Headers 异常文本（可能内嵌非法密钥值），只记录插件构造的安全分类/错误类名；非法自定义 header 在请求前拒绝。
 - 响应体按解压后实际字节流计数，超 8 MiB 立即 `reader.cancel()`；不信任可缺失/虚报的 `Content-Length`，不先无限 `text()`。
-- 使用 `credentials.resolve(apiKeyEnv)` 与原生 headers；不跟随重定向、15 秒超时、无代理、无遥测、无密钥落盘。
+- 使用 DSH 凭据服务与原生 headers；不跟随重定向、15 秒超时、无代理、无遥测、无密钥落盘。
 
 ### 验证
 
 - 24 项测试（18 项纯函数 + 6 项插件运行时/安全/生命周期），覆盖 HMR 异步上下文、停止联网、重拉用缓存补回、凭据/错误脱敏、流式上限、dispose 在途取消。
-- 在本机 DSH `0.4.0-alpha.1` + magpie 89 模型上完成真实安装、自动增强与运行时验收（见 [EVIDENCE.md](EVIDENCE.md)）。
+- 在受测 DSH `0.4.0-alpha.1` 环境中完成真实安装、自动补全与运行时验收（见 [EVIDENCE.md](EVIDENCE.md)）。

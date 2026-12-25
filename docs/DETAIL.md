@@ -8,7 +8,7 @@ DSH `0.4.0-alpha.1` 的原生模型设置页负责添加/删除供应商、协�
 
 ## DSH 原生插件配置
 
-`index.js` 默认导出形式是 `apply(ctx, config)`，并导出 `Config = Schema.object(...)`。唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，与 DSH 使用同款，由 pnpm 安装）；只声明 peer 在全新 profile 不会自动落到根 `node_modules`，独立导入会找不到，因此按官方插件做法列为普通 dependency。DSH `cordis_inspect → Config.listConfigs` 已在本机运行实例读到该插件 `status: "schema"`。
+`index.js` 默认导出形式是 `apply(ctx, config)`，并导出 `Config = Schema.object(...)`。唯一运行时依赖是官方小包 `@deepseek-ai/schemastery`（`~3.20.2-alpha.3`，与 DSH 使用同款，由 pnpm 安装）；只声明 peer 在全新 profile 不会自动落到根 `node_modules`，独立导入会找不到，因此按官方插件做法列为普通 dependency。在受测 DSH `0.4.0-alpha.1` 实例中，`cordis_inspect → Config.listConfigs` 已读到该插件 `status: "schema"`。
 
 ```js
 export const Config = Schema.object({
