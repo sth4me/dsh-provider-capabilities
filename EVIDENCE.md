@@ -2,6 +2,31 @@
 
 本文件区分**自动化测试**、**真实 DSH 集成检查**与验证边界。记录只描述可复现的受测环境类型和结果，不包含任何用户实例的 provider 名称、地址、模型清单或配置状态。
 
+## v0.3.3 升级复验：DSH `0.4.0-alpha.2`（原生 UI + 真实 Host）
+
+**升级面核对**：运行时 `Runtime.getVersion` 返回 `0.4.0-alpha.2`。查阅该安装自带的 `docs/upgrade-guide/README.md` 中 `v0.4.0-alpha.2` 一节；列出的变更涉及 `ctx.agents`、自定义 Web 组合的命令定义顺序、Conversation 滚动标记、`std:timer` 服务键、CUA helper 构建、Workspace Files 坐标、forge 子服务、输入触发器、PTC 运行时、会话搜索、fork 事件、团队默认值与会话停止请求。本插件使用的 `configEditor`、`credentials`、`settings`、`configForms`、`plugins.bundle.config` / `plugins.row.config` 与原生 `llm-pi-ai` 供应商/模型配置均未被这些条目改名或移除；定时器是进程内 `setTimeout` / `setInterval`，不注入 `timer`，不调用 `ctx.timer`。因此不需要迁移代码；仍以黑盒实测确认。
+
+**运行实例只读检查**：升级后的桌面实例中，插件安装版本为 `dsh-provider-capabilities@0.3.2`、`enabled: true`、bundle 无 error；Host `Config.listConfigs` 返回该插件 `status: "schema"`；Client `Slots.listSubTree({root:"plugins.bundle.config"})` 的 occupants 中存在 `key: "dsh-provider-capabilities"`、`active: true`。没有改动用户正式 profile 的设置值。
+
+**受测对象**：使用 v0.3.2 发布提交 `7abb440` 的最终 `npm pack` 产物（15 个文件，含 `client.js` 与锁定范围的 `package.json`），以及 npm 公开的 `@deepseek-ai/dsh@0.4.0-alpha.2`。通过 alpha2 自己的 CLI 安装到新的隔离 `DSH_HOME/profiles/web`，等待进程退出 0；`dsh.profile.bundles` 自动包含 `dsh-provider-capabilities`，隔离 profile 安装版本为 `0.3.2`，`client.js` 存在。v0.3.3 只更新版本号、验证文档与市场条目，运行代码和默认值不变。
+
+**原生配置 UI 实测**：启动该 alpha2 安装的真实 Web Host，用独立无界面 Chromium 内核浏览器操作临时 profile：
+
+- 原生插件页点开 **DSH 模型发现增强** 卡片，不点击额外标签或组件行，默认详情页即直接出现配置卡片；界面显示插件版本 `0.3.2`，组件为运行中。该次实际页面不包含真实供应商或密钥。
+- 初始策略 `add`，三个选项为 `add` / `fill` / `mirror`；周期 `type=number`、`min=5`、`max=30`、`step=1`，值 `30`，Save 禁用。
+- 周期输入 `4`：Save 保持禁用并显示 5–30 整数提示，没有提交非法值。
+- 选择 `fill` / 周期 `15` 并保存：回执「已保存。DSH 正在应用新配置」，控件更新为 `fill/15` 且 Save 再次禁用；隔离 profile 的原生 `cordis.patch.yml` 确认写入 `strategy: fill`、`intervalMinutes: 15`。
+- 恢复 `add/30` 保存成功，同样收到接受回执；页面 console error / page error 为空，无真实上游请求。
+
+**真实 Host 自动发现实测**：在同一 alpha2 隔离 profile 中，用原生 `llm-pi-ai` 的 `providers` 配置加入只指向本地受控合成目录的探测供应商，模型初始值为手填 `name: Manual Name`、`reasoningEfforts: false`、`maxTokens: 4321`。重启该版本真实 Host 后：
+
+- 合成 HTTP 服务只收到 **1 次** GET（`/v1/models`），插件没有重复轮询请求。
+- 原生 profile 中既有模型保留全部手填值（名称仍是 `Manual Name`，`reasoningEfforts: false`、`maxTokens: 4321` 未被覆盖）；缺失的 `contextWindow` 补为 `222222`，`input` 补为 `[text,image]`。
+- 追加目录新增的模型，名称 `Probe New`、`contextWindow: 123456`、`input:[text,image]`、`reasoningEfforts:{low:low, high:high, max:max}`；该新模型块**没有 `maxTokens`**。
+- 已有名称未被上游 `display_name` 覆盖，原生配置写入成功；未连接任何真实模型上游。验证后临时目录与进程清理。
+
+**测试**：v0.3.3 `npm test` → **31 项通过、0 失败**。结论：在当前 `0.4.0-alpha.2` 升级上，原生设置 UI 与 Host 自动发现两项功能均正常。
+
 ## v0.3.2 最低支持版本实测：`0.3.0-rc.1`（UI + Host）
 
 **为什么收紧范围**：此前范围沿用 v0.2.x 的旧版 Host 写回结果，而 v0.3.x 才增加原生配置 UI。公开 npm 版本列表中 `0.3.0` 的最低 RC 是 `0.3.0-rc.1`；按完整功能把它作为最低要求，不再把仅有 Host 结果的更早版本当作当前下界。
@@ -22,7 +47,7 @@
 - 真实 Host 启动后插件只发出 **1 次**目录 GET。原生 `cordis.patch.yml` 中 `probe-existing` 的手填名称保持 `Manual Name`、`reasoningEfforts: false` 保持、`maxTokens: 4321` 保持；缺失的 `contextWindow` 补为 `222222`，`input` 补为 `[text,image]`。
 - 新模型 `probe-new` 被追加：名称 `Probe New`、`contextWindow: 123456`、`input:[text,image]`、`reasoningEfforts:{low:low, high:high, max:max}`；**没有写 `maxTokens`**。Host 运行无报错，未访问任何真实上游。
 
-**当前其他验证点**：`0.4.0-alpha.1` 上 v0.3.0 / v0.3.1 已完成同一原生表单与真实 Host 验证；v0.3.2 只调整版本/范围与文档，页面及 Host 运行代码相同，并在当前运行实例重载确认 active 与 `plugins.bundle.config` 注册。其他中间版本没有逐版实测。v0.3.2 的 31 项自动化测试全部通过。
+**当时其他验证点**：`0.4.0-alpha.1` 上 v0.3.0 / v0.3.1 已完成同一原生表单与真实 Host 验证；v0.3.2 只调整版本/范围与文档，页面及 Host 运行代码相同，并在当时运行实例重载确认 active 与 `plugins.bundle.config` 注册。其余中间版本没有逐版实测；之后升级到 `0.4.0-alpha.2` 的复验见本文件最上方 v0.3.3 一节。v0.3.2 的 31 项自动化测试全部通过。
 
 **边界**：`0.2.3-alpha.4`、`0.3.0-rc.4` 等旧数据是 v0.2.x 时期的 Host 写回实验，不是当前下界的完整功能验收；更早版本现已不在声明范围内。临时目录（旧版安装、隔离 profile、合成服务器、浏览器）验证后清理。
 
@@ -47,7 +72,7 @@
 
 **边界**：以上是 `0.4.0-alpha.1` 的 UI 会话；最低 RC 的原生 UI 与 Host 已在上面 v0.3.2 一节的 `0.3.0-rc.1` 补充实测。更早的 v0.2.x 历史矩阵仍只代表 Host 写回，不再作为当前范围依据。
 
-## 自动化测试（v0.3.2）
+## 自动化测试（v0.3.3）
 
 命令：`npm test`（即 `node --test test/capabilities.test.mjs test/plugin.test.mjs`）→ **31 项通过、0 失败**（Node v24.18.0；唯一运行时依赖 `@deepseek-ai/schemastery@3.20.2-alpha.3` 同时供测试加载 `Config`）。
 
@@ -71,7 +96,7 @@
 
 ## 真实 DSH 集成检查
 
-- 当前运行实例中，`cordis_inspect` 调用 Host `Runtime.getVersion` 返回 `{"version":"0.4.0-alpha.1"}`。
+- 当时的运行实例中，`cordis_inspect` 调用 Host `Runtime.getVersion` 返回 `{"version":"0.4.0-alpha.1"}`。
 - 受测 profile 通过 DSH 插件管理器重载包后：插件行 `moduleName=dsh-provider-capabilities`、`enabled=true`、`fiberPhase=active`；`set_bundle` 返回 `application:"applied"`、无警告。
 - 通过只读 `cordis_inspect → Config.listConfigs` 读取该插件条目：`status:"schema"`，证明原生 `Config` 被 Host 加载，不仅是离线导入。
 - 无显式配置时按默认 `add/30` 启动并完成首查；当受测目录没有配置外的新 id 时，多次观察后配置保持稳定、无多余写入。此结果只说明该次幂等场景，不代表真实环境发生过自动新增或删除。
@@ -85,7 +110,7 @@
 
 | DSH 版本（公开 npm 包） | Host 启动 | 加载插件/请求目录 | 原生配置写回 | 结论 |
 | --- | --- | --- | --- | --- |
-| `0.4.0-alpha.1` | 是 | 是 | 是；另在正常使用 profile 中由原生 `Config.listConfigs` 读到 `schema` | 通过，当前基线 |
+| `0.4.0-alpha.1` | 是 | 是 | 是；另在正常使用 profile 中由原生 `Config.listConfigs` 读到 `schema` | 通过，当时基线 |
 | `0.3.0-rc.4` | 是 | 是（隔离实验 1 次 GET） | 是：写回 `name`、`contextWindow`、`input:[text,image]`、`reasoningEfforts:{low,high,max}` | 通过 |
 | `0.2.3-alpha.4` | 是 | 是（隔离实验 1 次 GET） | 是：同一组合成字段全部由旧版配置编辑器写回 | 通过，最早验证成功的样本 |
 | `0.2.2-alpha.2` | 是 | 请求目录 | 否，配置保持原始手填模型 | 该版本未通过 |
@@ -112,6 +137,7 @@
 ## 发布前审查
 
 - 独立只读审查覆盖配置 schema、三策略数据安全、周期/缓存、并发/取消、打包和文档一致性；发现的问题均在发布前关闭。
+- `v0.3.3` 在 DSH `0.4.0-alpha.2` 上复验原生配置 UI、真实 Host 自动发现写回，并依据当前市场规范提交条目；运行代码、默认值、依赖与 `engines.dsh` 范围不变。
 - `v0.3.2` 把 `engines.dsh` 收紧为 `>=0.3.0-rc.1 <0.5.0-0`，并在该最低 RC 上对最终候选包完成原生 UI 与真实 Host 自动发现联合验收；运行逻辑、默认值、网络边界不变。
 - `v0.3.1` 把同一原生表单提升注册到 `plugins.bundle.config`，打开插件设置主页即可直接操作；真实 UI 按该路径复验，Host 运行逻辑、`engines.dsh` 范围、默认值、网络边界不变。
 - `v0.3.0` 修复原生配置的 `.volatile()` 声明和组件级 `client.js` 表单；Host 运行逻辑、`engines.dsh` 范围、默认值、网络边界不变。

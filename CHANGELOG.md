@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.3 — 2026-12-26
+
+### DSH `0.4.0-alpha.2` 升级复验
+
+- **升级面**：核对 alpha2 自带升级指南；变更未涉及本插件依赖的配置编辑器、设置/表单、凭据、原生插件槽位或 `llm-pi-ai` 模型配置接口。插件定时器使用标准 `setTimeout`/`setInterval`，不依赖迁移到 `std:timer` 的 Cordis timer 服务，因此无需代码迁移。
+- **当前运行实例**：`Runtime.getVersion` 返回 `0.4.0-alpha.2`，插件 `0.3.2` bundle 已启用，Host `Config.listConfigs` 可读该插件 `schema`，Client `plugins.bundle.config` 对应贡献 active。未更改用户 profile 中已有设置。
+- **隔离原生 UI**：将 v0.3.2 最终发布包通过公开 alpha2 CLI 安装到新的隔离 profile，真实 Web Host + 独立无界面浏览器打开插件卡片即见原生配置卡片。初始 `add/30`；周期 `4` 被拦截；`fill/15` 保存成功并落入隔离 profile；恢复 `add/30` 成功；页面零错误。
+- **隔离真实 Host**：alpha2 真实 Host 连接本地受控合成目录，插件只发 1 次 GET；保留已有 `name`、`reasoningEfforts:false`、`maxTokens:4321`，补齐 `contextWindow:222222` 与 `input:[text,image]`；追加 `Probe New` 及其上下文、输入类型与正档思考等级，新模型不含 `maxTokens`。没有连接真实模型上游。
+- **范围不变**：`engines.dsh` 仍为 `>=0.3.0-rc.1 <0.5.0-0`；已实测清单增加 `0.4.0-alpha.2`。本次仅版本号、验证记录、文档与发布说明变化，Host/Client 运行代码、依赖和默认值不变。自动化测试 **31 项全部通过**，并重新运行市场仓库的 README 生成校验。
+
 ## 0.3.2 — 2026-12-25
 
 ### 兼容范围：按完整功能实测，最低要求 DSH `0.3.0-rc.1`

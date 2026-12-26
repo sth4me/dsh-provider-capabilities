@@ -2,7 +2,7 @@
 
 ## 为什么是原生增强
 
-DSH `0.4.0-alpha.1` 的原生模型设置页负责添加/删除供应商、协议、Base URL、API Key、模型列表与模型编辑。`llm-pi-ai` 支持 `models[].reasoningEfforts`、`input`、`contextWindow`、`maxTokens` 与 `compat`，但官方发现器不会把上游公布的完整能力写入每个手写自定义路由。
+DSH `0.4.0-alpha.1` 的原生模型设置页负责添加/删除供应商、协议、Base URL、API Key、模型列表与模型编辑；升级后的 `0.4.0-alpha.2` 已实测同一配置 UI、原生 `llm-pi-ai` 写回与发现行为仍正常。`llm-pi-ai` 支持 `models[].reasoningEfforts`、`input`、`contextWindow`、`maxTokens` 与 `compat`，但官方发现器不会把上游公布的完整能力写入每个手写自定义路由。
 
 本插件只补这一层：读取上游模型目录，按 DSH 原生插件配置维护模型列表（默认自动新增），只补缺失的元数据字段。没有自己的模型页面、供应商表单、请求代理或模型路由。`maxTokens` 永不自动填写，因为它会改变真实请求的默认输出上限，不只是说明性元数据。
 
@@ -115,13 +115,15 @@ export const Config = Schema.object({
 
 ### HMR 异步上下文
 
-激活代码运行在 DSH HMR 的 AsyncLocalStorage 事务里，Node 会把该上下文传播给激活内创建的定时器；定时回调中直接 `configEditor.edit()` 会被判 `HMR transactions cannot be nested`。`runOutsideHmrContext()` 在检测到 `hmr.executing.getStore()` 非空时以 `executing.run(undefined, callback)` 清旧标记；实际写入仍进入 HMR 自己的排他事务。`executing` 是当前版本私有字段，已在 `0.4.0-alpha.1` 源码核实并实测；若未来改名，插件只记错误类名重试、不损坏配置。
+激活代码运行在 DSH HMR 的 AsyncLocalStorage 事务里，Node 会把该上下文传播给激活内创建的定时器；定时回调中直接 `configEditor.edit()` 会被判 `HMR transactions cannot be nested`。`runOutsideHmrContext()` 在检测到 `hmr.executing.getStore()` 非空时以 `executing.run(undefined, callback)` 清旧标记；实际写入仍进入 HMR 自己的排他事务。`executing` 是原验证版本的私有字段，已在 `0.4.0-alpha.1` 源码核实并实测；升级到 `0.4.0-alpha.2` 后真实 Host 仍成功写回，若未来改名或改变接口，插件只记错误类名重试、不损坏配置。
 
 `engines.dsh` 声明为 **`>=0.3.0-rc.1 <0.5.0-0`**。这不是从当前版本倒推：从 npm 公开版本列表确认 `0.3.0` 的最低 RC 为 `0.3.0-rc.1`，再把 **v0.3.2 的最终打包产物原样**（不再修改 engines）交给它的原生 CLI 安装到隔离 `DSH_HOME/profiles/web`。该版本真实的 Web Host 与独立无界面浏览器完成两项端到端验证：① 原生旧版插件列表点开本插件卡片后，默认详情页直接显示配置卡片，校验和保存 `fill/15` 写入 profile、恢复 `add/30` 成功；② 同一隔离 profile 中由原生 `llm-pi-ai` 配置一个只指向受控合成目录的探测供应商，真实 Host 上的插件只发 1 次 GET，经该版本配置编辑器追加新模型并补齐 `contextWindow`、`input:[text,image]`、`reasoningEfforts:{low,high,max}`，同时保留已有 `name`、`reasoningEfforts:false` 与 `maxTokens:4321`，新增模型不含 `maxTokens`。`0.4.0-alpha.1` 也实际验证了相同的原生配置 UI、默认值与 Host 写回。其他中间版本未逐版复跑，只声明落在 SemVer 范围内。
 
 DSH 的兼容判定使用 SemVer 预发布规则。直接调用当前原生 `evaluatePluginCompatibility({name:'dsh-provider-capabilities',version:'0.3.2',engines:{dsh:'>=0.3.0-rc.1 <0.5.0-0'}}, {}, runtimeVersion)` 核验：`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.3.0`、`0.4.0-alpha.1`、`0.4.0`、`0.4.1` 返回无兼容性告警；`0.3.0-alpha.1` 与 `0.5.0-alpha.1` 返回 `engines.dsh` 不满足。SemVer 接受不等于每个候选版都实测。
 
 HMR 上下文逃逸已在最低支持的 `0.3.0-rc.1`（v0.3.2 真实 Host 写回）及 `0.4.0-alpha.1` 实测有效。若更后续版本改变该私有实现或 `configEditor`/凭据接口，插件的异常处理会保留原配置并只写安全分类告警，不保证自动写入仍成功；这类破坏性变化需要按新版本适配并收窄或更新范围。
+
+升级到 `0.4.0-alpha.2` 后（v0.3.3 复验）：该版本自带的升级指南列出的变更不涉及本插件的配置编辑器、设置/表单、凭据、原生槽位或 `llm-pi-ai` 模型配置接口；我们的定时器使用标准 `setTimeout`/`setInterval`，不依赖被改名的 `timer` 服务键。隔离真实 Web Host 上原生配置 UI 的显示、校验、保存与恢复全部通过，真实 Host 对本地合成目录只发 1 次 GET 并成功保留已有值、补缺、追加且不写 `maxTokens`。`0.4.0-alpha.2` 已加入实测清单；未逐版测试其他中间版本。
 
 ## 安全与不做
 
@@ -132,7 +134,7 @@ HMR 上下文逃逸已在最低支持的 `0.3.0-rc.1`（v0.3.2 真实 Host 写�
 
 ## 测试
 
-`npm install`（安装唯一运行时依赖 `@deepseek-ai/schemastery`，也供测试加载 `Config`），然后 `npm test`：**31 项通过**。
+`npm install`（安装唯一运行时依赖 `@deepseek-ai/schemastery`，也供测试加载 `Config`），然后 `npm test`：v0.3.3 为 **31 项通过**。
 
 - `test/capabilities.test.mjs` 21 项：v0.1.0 的方言/否定/输入 token/安全整数/重复 id/目录形状（异常标量/null/数组映射条目忽略）/URL/headers/指纹/只补缺失不修改输入；新增 `syncCapabilities` 的 fill、add、mirror（手填标量/maxTokens 保留、新模型不写 maxTokens、add 不删、mirror 空目录不删、非空目录含手填项删除、异常标量错误映射不新增/不删除、未知策略回退）。
 - `test/plugin.test.mjs` 9 项：真实 Web `Response`/`ReadableStream`、真实 `AsyncLocalStorage`、内存编辑器/时钟替身；覆盖 HMR 上下文写入、凭据/headers 安全且不泄密、fetch 原始错误不回显、8 MiB 流式 cancel/UTF-8 字节、fill 稳定停止与缓存补回/离场清理、生命周期取消；新增原生 `Config` 默认值/边界/非法值拒绝、`add` 首查新增/重键不重复 fetch/到期重查/不同周期、`mirror` 成功非空增删/空与 HTTP503 保留/冷却重试/恢复收敛/异常 HTTP200 标量错误映射不写不删、真实定时器默认 `add/30` 启动与 dispose。替身不等同真实 DSH 验收；真实记录见 [EVIDENCE.md](../EVIDENCE.md)。
